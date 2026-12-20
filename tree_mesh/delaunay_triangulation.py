@@ -2,6 +2,8 @@ import numpy as np
 import open3d as o3d
 from scipy.spatial import Delaunay
 
+# Construct unidirectional spatial graph connecting the nearby points across the point cloud into Delaunay triangles
+
 def triangle_mesh(pcd):
 	print(f"Preforming triangulation on {len(np.asarray(pcd.points))} points")
 	pcd_points = np.asarray(pcd.points)

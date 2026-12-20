@@ -9,4 +9,5 @@ from .mean_shift import mean_shift_medial_axis
 from .delaunay_triangulation import triangle_mesh
 
 # Compute tree from triangles
-from .mst import comptue_mst
+from .mst import compute_raw_mst
+from .mst import prune_mst

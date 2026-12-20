@@ -2,6 +2,8 @@ import numpy as np
 from scipy.spatial import cKDTree
 import open3d as o3d
 
+# Shift high-density main-branch points towards the local mean (medial) axes
+
 def mean_shift_medial_axis(points, k=40, max_iter=10, tolerance=1e-4, use_gaussian=True):
 	"""Iteratively shifts points toward local density centroids (medial axes)
 

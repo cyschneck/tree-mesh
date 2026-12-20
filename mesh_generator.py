@@ -12,8 +12,12 @@ if __name__ == "__main__":
 
 	# 3. 3d delaunay triangulation without downsampling, using mean shifted points
 	del_mesh_triangle = tree_mesh.triangle_mesh(pcd_mean_shifted)
-	tree_mesh.compare_graphs(pcd_mean_shifted, del_mesh_triangle, True, True) # compare plots
+	#tree_mesh.compare_graphs(pcd_mean_shifted, del_mesh_triangle, True, True) # compare plots
 
-	# 4. Minimum Spanning Tree from lowest vertex
-	mst_mesh = tree_mesh.comptue_mst(del_mesh_triangle)
-	tree_mesh.compare_graphs(del_mesh_triangle, mst_mesh, True, True) # compare plots
+	# 4. Compute raw Minimum Spanning Tree from lowest vertex
+	mst_lines, mst_csr = tree_mesh.compute_raw_mst(del_mesh_triangle)
+	tree_mesh.compare_graphs(del_mesh_triangle, mst_lines, True, True) # compare plots
+
+	# 5. Prune Raw MST
+	pruned_mst_lines = tree_mesh.prune_mst(del_mesh_triangle, mst_lines, mst_csr)
+	tree_mesh.compare_graphs(mst_lines, pruned_mst_lines) # compare plots
