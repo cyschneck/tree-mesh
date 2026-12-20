@@ -1,0 +1,5 @@
+Source	Date	Canopy condition	Height [m]	Crown base height [m]	Crown projection area, convex hull [m**2]	Crown projection area, concave hull [m**2]	Crown diameter [m]	Diameter at breast height (DBH) [cm]	Crown base height, green [m]	State
+ALS	2019-07-05	leaf-on	29.476	15.850	52.401	43.445	8.771			
+TLS	2019-07-30	leaf-on		15.950				52.100		
+FI	2019-09-09	leaf-on		18.900			9.100	53.300	21.100	alive
+ULS	2019-09-13	leaf-on	29.734	3.650	53.876	45.125	8.757			

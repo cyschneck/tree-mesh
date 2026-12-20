@@ -1,0 +1,2 @@
+Species	Latitude (EPSG:4326)	Longitude (EPSG:4326)	Easting [m]	Northing [m]	Height [m]
+Pinus sylvestris	49.028937	8.416052	457313.407750	5430836.778750	162.095306
