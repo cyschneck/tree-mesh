@@ -8,8 +8,12 @@ if __name__ == "__main__":
 	
 	# 2. mean-shift
 	pcd_mean_shifted = tree_mesh.mean_shift_medial_axis(points=pcd_original)
-	tree_mesh.compare_graphs(pcd_original, pcd_mean_shifted) # compare plots
+	#tree_mesh.compare_graphs(pcd_original, pcd_mean_shifted) # compare plots
 
 	# 3. 3d delaunay triangulation without downsampling, using mean shifted points
-	mesh_triangle = tree_mesh.triangle_mesh(pcd_mean_shifted)
-	tree_mesh.compare_graphs(pcd_mean_shifted, mesh_triangle) # compare plots
+	del_mesh_triangle = tree_mesh.triangle_mesh(pcd_mean_shifted)
+	tree_mesh.compare_graphs(pcd_mean_shifted, del_mesh_triangle, True, True) # compare plots
+
+	# 4. Minimum Spanning Tree from lowest vertex
+	mst_mesh = tree_mesh.comptue_mst(del_mesh_triangle)
+	tree_mesh.compare_graphs(del_mesh_triangle, mst_mesh, True, True) # compare plots
