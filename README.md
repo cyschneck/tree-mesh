@@ -11,6 +11,10 @@
 1. Single QSM mesh
 1. Smoothed QSM mesh
 
+Based on workflow from:
+
+Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accurate, Detailed, and Automatic Modelling of Laser-Scanned Trees_. Remote Sensing, 11(18), 2074. https://doi.org/10.3390/rs11182074 
+
 | Mesh Generation  | Tree  | Canopy |
 |----------|-------|--------|
 | Raw Point Cloud   | ![alt text](readme_examples/1_point_cloud.png "raw point cloud")  | ![alt text](readme_examples/1a_point_cloud.png "raw point cloud")     |
@@ -22,4 +26,4 @@
 | Simplified MST   | ![alt text](readme_examples/7_merged_mst.png "Simplified MST")  | ![alt text](readme_examples/7a_merged_mst.png "Simplified MST")     |
 | Cylinders along MST   | ![alt text](readme_examples/8_cylinder_mst.png "Cylinders along MST ")  | ![alt text](readme_examples/8a_cylinder_mst.png "Cylinders along MST ")     |
 | Single QSM   | ![alt text](readme_examples/9_single_qsm.png "Single QSM")  | ![alt text](readme_examples/9a_single_qsm.png "Single QSM")     |
-| Smoothed QSM   | ![alt text](readme_examples/10_smoothed_qsm.png "Smoothed QSM")  | ![alt text](readme_examples/10_smoothed_qsm.png "Smoothed QSM")     |
+| Smoothed QSM   | ![alt text](readme_examples/10_smoothed_qsm.png "Smoothed QSM")  | ![alt text](readme_examples/10a_smoothed_qsm.png "Smoothed QSM")     |
