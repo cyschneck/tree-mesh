@@ -9,7 +9,7 @@
 1. Simplify MST via Single Child Collapse and merging
 1. Cylinders along MST
 1. Single QSM mesh
-1. Smoothed QSM mesh
+1. Branches in QSM mesh
 
 Based on workflow from:
 
@@ -26,4 +26,4 @@ Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accu
 | Simplified MST   | ![alt text](readme_examples/7_merged_mst.png "Simplified MST")  | ![alt text](readme_examples/7a_merged_mst.png "Simplified MST")     |
 | Cylinders along MST   | ![alt text](readme_examples/8_cylinder_mst.png "Cylinders along MST ")  | ![alt text](readme_examples/8a_cylinder_mst.png "Cylinders along MST ")     |
 | Single QSM   | ![alt text](readme_examples/9_single_qsm.png "Single QSM")  | ![alt text](readme_examples/9a_single_qsm.png "Single QSM")     |
-| Smoothed QSM   | ![alt text](readme_examples/10_smoothed_qsm.png "Smoothed QSM")  | ![alt text](readme_examples/10a_smoothed_qsm.png "Smoothed QSM")     |
+| Branches QSM   | ![alt text](readme_examples/10_branches_qsm.png "Branches QSM")  | ![alt text](readme_examples/10a_branches_qsm.png "Branches QSM")     |
