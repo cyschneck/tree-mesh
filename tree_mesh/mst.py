@@ -125,3 +125,170 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 
 	return pruned_lines
 
+def smooth_mst(pruned_lines, merge_length_threshold=0.5):
+	# iteratively merge adjacent vertices where the Euclidean distance falls below a certain threshold to smooth lines
+	# TODO: determine optimal merge length threhold
+	
+	print("Iteratively smooth and remove noise from pruned MST")
+
+	vertices = np.asarray(pruned_lines.points).copy()
+	current_edges = np.asarray(pruned_lines.lines).copy()
+	root_index = int(np.argmin(vertices[:, 2]))
+	pinned_root = root_index
+
+	while len(current_edges) > 0:
+		# compute Euclidean lengths for all current line segments
+		p1 = vertices[current_edges[:, 0]]
+		p2 = vertices[current_edges[:, 1]]
+		lengths = np.linalg.norm(p2 - p1, axis=1)
+
+		# stop when line segment hits threshold
+		if np.all(lengths >= merge_length_threshold):
+			break
+
+		# 'greedily' match disjoint short edges in this pass (shortest first)
+		short_indices = np.where(lengths < merge_length_threshold)[0]
+		short_indices = short_indices[np.argsort(lengths[short_indices])]
+
+		num_verts = len(vertices)
+		remap = np.arange(num_verts)
+		merged_this_pass = np.zeros(num_verts, dtype=bool)
+
+		for idx in short_indices:
+			u, v = current_edges[idx]
+			if u == v or merged_this_pass[u] or merged_this_pass[v]:
+				continue
+
+			# keep pinned_root position anchored if it is one of the endpoints
+			if pinned_root is not None and v == pinned_root:
+				u, v = v, u
+
+			if pinned_root is not None and u == pinned_root:
+				pass
+			else:
+				vertices[u] = 0.5 * (vertices[u] + vertices[v])
+
+			remap[v] = u
+			merged_this_pass[u] = True
+			merged_this_pass[v] = True
+
+		# redirect edges to merged vertices and remove collapsed self-loops
+		current_edges = remap[current_edges]
+		current_edges = current_edges[current_edges[:, 0] != current_edges[:, 1]]
+
+		# Unduplicate edges
+		if len(current_edges) > 0:
+			current_edges = np.unique(np.sort(current_edges, axis=1), axis=0)
+
+	# Compact the vertex array to drop orphaned vertices and re-index edges cleanly
+	if len(current_edges) > 0:
+		used_verts, inverse_indices = np.unique(current_edges, return_inverse=True)
+		compact_verts = vertices[used_verts]
+		compact_edges = inverse_indices.reshape(current_edges.shape)
+		if pinned_root is not None and pinned_root in used_verts:
+			new_root = int(np.where(used_verts == pinned_root)[0][0])
+		else:
+			new_root = None
+	else:
+		compact_verts = vertices
+		compact_edges = current_edges
+		new_root = pinned_root
+
+	# Build the smoothed Open3D LineSet
+	smoothed_mst_lines = o3d.geometry.LineSet()
+	smoothed_mst_lines.points = o3d.utility.Vector3dVector(compact_verts)
+	smoothed_mst_lines.lines = o3d.utility.Vector2iVector(compact_edges)
+
+	return smoothed_mst_lines, new_root
+
+def collapse_single_child_vertices(smoothed_lines, root_index, max_angle_deg = 20.0):
+	# Iteratively collapses intermediate degree-2 vertices along straight or gently
+	#curving segments whose bend angle is below `max_angle_deg`
+	# Preserves root, leaf tips (degree 1), branch junctions (degree >= 3), and sharp turns.
+	
+	print("Collapse Single Child vertices")
+
+	# TODO: calculate max_angle degree
+	# max_angle_deg = 0 -> only collapse collinear points
+	# max_angle from 10 to 20 -> simplife gently cruving trunk/branches but retians natural forks and sharp angles
+	
+	verts = np.asarray(smoothed_lines.points).copy()
+	edges = np.asarray(smoothed_lines.lines).copy()
+
+	if len(edges) == 0:
+		return line_set, root_index
+
+	num_verts = len(verts)
+	cos_threshold = np.cos(np.radians(max_angle_deg))
+
+	# Build adjacency sets for fast O(1) neighbor updates during collapsing
+	adj = [set() for _ in range(num_verts)]
+	for u, v in edges:
+		if u != v:
+			adj[u].add(int(v))
+			adj[v].add(int(u))
+
+	# Iteratively collapse eligible degree-2 vertices until no more qualify
+	changed = True
+	while changed:
+		changed = False
+		for v in range(num_verts):
+			if v == root_index or len(adj[v]) != 2:
+				continue
+
+			u, w = tuple(adj[v])
+
+			# Vectors along the incoming (u -> v) and outgoing (v -> w) segments
+			vec1 = verts[v] - verts[u]
+			vec2 = verts[w] - verts[v]
+
+			norm1 = np.linalg.norm(vec1)
+			norm2 = np.linalg.norm(vec2)
+			if norm1 == 0.0 or norm2 == 0.0:
+				continue
+
+			# Cosine of the deflection angle between (u -> v) and (v -> w)
+			# 1.0 = perfectly straight (0 deg); decreases as the bend gets sharper
+			cos_angle = np.dot(vec1, vec2) / (norm1 * norm2)
+
+			if cos_angle >= cos_threshold:
+				# Bypass vertex v by connecting u directly to w
+				adj[v].clear()
+				adj[u].discard(v)
+				adj[w].discard(v)
+
+				if u != w:
+					adj[u].add(w)
+					adj[w].add(u)
+
+				changed = True
+
+	# Reconstruct undirected edge list from remaining adjacency sets
+	new_edges = []
+	for u in range(num_verts):
+		for w in adj[u]:
+			if u < w:
+				new_edges.append([u, w])
+
+	if len(new_edges) == 0:
+		empty_ls = o3d.geometry.LineSet()
+		return empty_ls, None
+
+	new_edges = np.array(new_edges, dtype=np.int32)
+
+	# Compact vertex array to remove collapsed vertices and re-index cleanly
+	used_verts, inverse_indices = np.unique(new_edges, return_inverse=True)
+	compact_verts = verts[used_verts]
+	compact_edges = inverse_indices.reshape(new_edges.shape)
+
+	if root_index is not None and root_index in used_verts:
+		new_root = int(np.where(used_verts == root_index)[0][0])
+	else:
+		new_root = None
+
+	# Build the simplified Open3D LineSet
+	collapsed_line_set = o3d.geometry.LineSet()
+	collapsed_line_set.points = o3d.utility.Vector3dVector(compact_verts)
+	collapsed_line_set.lines = o3d.utility.Vector2iVector(compact_edges)
+
+	return collapsed_line_set, new_root
