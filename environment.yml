@@ -8,3 +8,7 @@ dependencies:
   - open3d
   - laspy
   - networkx
+variables:
+  XDG_SESSION_TYPE: x11
+  GALLIUM_DRIVER: d3d12
+  MESA_LOADER_DRIVER_OVERRIDE: d3d12
