@@ -28,6 +28,14 @@ Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accu
 | Single QSM   | ![alt text](readme_examples/9_single_qsm.png "Single QSM")  | ![alt text](readme_examples/9a_single_qsm.png "Single QSM")     |
 | Branches QSM   | ![alt text](readme_examples/10_branches_qsm.png "Branches QSM")  | ![alt text](readme_examples/10a_branches_qsm.png "Branches QSM")     |
 
+## Test Data
+
+Paper:
+Weiser, H., Schäfer, J., Winiwarter, L., Krašovec, N., Fassnacht, F. E., & Höfle, B. (2022). Individual tree point clouds and tree measurements from multi-platform laser scanning in German forests. Earth System Science Data, 14(7), 2989–3012. https://doi.org/10.5194/essd-14-2989-2022
+
+Online download:
+Weiser, Hannah; Schäfer, Jannika; Winiwarter, Lukas; Krašovec, Nina; Seitz, Christian; Schimka, Marian; Anders, Katharina; Baete, Daria; Braz, Andressa Soarez; Brand, Johannes; Debroize, Denis; Kuss, Paula; Martin, Lioba Lucia; Mayer, Angelo; Schrempp, Torben; Schwarz, Lisa-Maricia; Ulrich, Veit; Fassnacht, Fabian E; Höfle, Bernhard (2022): Terrestrial, UAV-borne, and airborne laser scanning point clouds of central European forest plots, Germany, with extracted individual trees and manual forest inventory measurements [dataset]. PANGAEA, https://doi.org/10.1594/PANGAEA.942856
+
 ## Running script
 
 Window (WSL) issue running open3d viewer locally on windows
