@@ -623,4 +623,219 @@ def smooth_watertight_qsm(
 
     return out_mesh
 
-####
+################################# Add back in smaller branches
+
+import numpy as np
+import open3d as o3d
+import networkx as nx
+from scipy.spatial import cKDTree
+from scipy.sparse.csgraph import minimum_spanning_tree
+from scipy.sparse import csr_matrix
+
+def extract_welded_qsm_anchors(clean_qsm: o3d.geometry.TriangleMesh, num_samples: int = 10000):
+    """
+    Extract centerline-adjusted anchor points and local radii from a single welded mesh
+    using Open3D RaycastingScene for exact thickness estimation.
+    """
+    mesh = o3d.geometry.TriangleMesh(clean_qsm)
+    mesh.compute_vertex_normals()
+
+    # Sample surface points and normals
+    sampled_pcd = mesh.sample_points_uniformly(number_of_points=num_samples, use_triangle_normal=True)
+    surf_pts = np.asarray(sampled_pcd.points)
+    surf_normals = np.asarray(sampled_pcd.normals)
+
+    # Use RaycastingScene to shoot rays inward (-normal) and measure local branch diameter
+    t_mesh = o3d.t.geometry.TriangleMesh.from_legacy(mesh)
+    scene = o3d.t.geometry.RaycastingScene()
+    scene.add_triangles(t_mesh)
+
+    # Offset ray origin slightly inward to avoid self-intersection on the surface
+    eps = 1e-4
+    ray_origins = surf_pts - surf_normals * eps
+    ray_dirs = -surf_normals
+    rays = o3d.core.Tensor(np.hstack([ray_origins, ray_dirs]), dtype=o3d.core.Dtype.Float32)
+
+    ans = scene.cast_rays(rays)
+    hit_dist = ans['t_hit'].numpy()
+
+    # Valid finite hits give local diameter; radius is half the hit distance
+    bbox_diag = np.linalg.norm(mesh.get_max_bound() - mesh.get_min_bound())
+    max_plausible_diam = 0.15 * bbox_diag
+    valid_hits = np.isfinite(hit_dist) & (hit_dist > 0) & (hit_dist < max_plausible_diam)
+
+    local_radii = np.full(len(surf_pts), 0.005 * bbox_diag)
+    local_radii[valid_hits] = 0.5 * hit_dist[valid_hits]
+
+    # Shift surface points inward along -normal by local_radius to approximate internal centerline
+    centerline_anchors = surf_pts - surf_normals * local_radii[:, None]
+
+    # Voxel-downsample centerline anchors so trunk doesn't over-dominate crown anchor density
+    anchor_pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(centerline_anchors))
+    voxel_sz = max(0.005 * bbox_diag, 1e-4)
+    anchor_pcd, _, idx_list = anchor_pcd.voxel_down_sample_and_trace(
+        voxel_size=voxel_sz,
+        min_bound=anchor_pcd.get_min_bound() - voxel_sz,
+        max_bound=anchor_pcd.get_max_bound() + voxel_sz
+    )
+    downsampled_anchors = np.asarray(anchor_pcd.points)
+    downsampled_radii = np.array([np.median(local_radii[indices]) for indices in idx_list])
+
+    return downsampled_anchors, downsampled_radii, scene
+
+def rotation_matrix_from_vectors(vec1, vec2):
+    a = vec1 / np.linalg.norm(vec1)
+    b = vec2 / np.linalg.norm(vec2)
+    v = np.cross(a, b)
+    c = np.dot(a, b)
+    if c < -0.999999:
+        perp = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        axis = np.cross(a, perp)
+        return o3d.geometry.get_rotation_matrix_from_axis_angle(axis / np.linalg.norm(axis) * np.pi)
+    s = np.linalg.norm(v)
+    if s < 1e-8:
+        return np.eye(3)
+    kmat = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + kmat + kmat @ kmat * ((1 - c) / (s ** 2))
+
+def enrich_welded_qsm_mesh(
+    clean_qsm: o3d.geometry.TriangleMesh,
+    raw_pcd: o3d.geometry.PointCloud,
+    surface_clearance=None,
+    search_radius=None,
+    min_branch_total_length=None,
+    twig_tip_radius=None,
+    twig_color=(0.18, 0.65, 0.25)
+) -> o3d.geometry.TriangleMesh:
+    raw_points = np.asarray(raw_pcd.points)
+    if len(raw_points) == 0 or len(clean_qsm.vertices) == 0:
+        return o3d.geometry.TriangleMesh(clean_qsm)
+
+    bbox_diag = np.linalg.norm(raw_points.max(axis=0) - raw_points.min(axis=0))
+    if surface_clearance is None:
+        surface_clearance = 0.002 * bbox_diag
+    if search_radius is None:
+        search_radius = 0.025 * bbox_diag          # Larger reach to bridge from centerline past bark
+    if min_branch_total_length is None:
+        min_branch_total_length = 0.005 * bbox_diag # Lowered 3x so shorter twigs survive
+    if twig_tip_radius is None:
+        twig_tip_radius = 0.0005 * bbox_diag
+
+    # 1. Extract internal centerline anchors & RaycastingScene
+    qsm_anchors, anchor_radii, scene = extract_welded_qsm_anchors(clean_qsm)
+
+    # 2. Exact surface distance filtering
+    query_tensor = o3d.core.Tensor(raw_points, dtype=o3d.core.Dtype.Float32)
+    surf_dists = scene.compute_distance(query_tensor).numpy()
+    residual_pts = raw_points[surf_dists > surface_clearance]
+    print(f"[Welded QSM] Anchors: {len(qsm_anchors)} | Residuals: {len(residual_pts)}")
+
+    if len(residual_pts) == 0:
+        return o3d.geometry.TriangleMesh(clean_qsm)
+
+    res_pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(residual_pts))
+    res_pcd = res_pcd.voxel_down_sample(voxel_size=max(search_radius * 0.25, 1e-4))
+    residual_pts = np.asarray(res_pcd.points)
+
+    # 3. Build Constrained MST with anchor-attachment penalty so twigs stay continuous
+    num_qsm = len(qsm_anchors)
+    all_nodes = np.vstack([qsm_anchors, residual_pts])
+    pairs = cKDTree(all_nodes).query_pairs(r=search_radius, output_type='ndarray')
+    valid_pairs = pairs[(pairs[:, 0] >= num_qsm) | (pairs[:, 1] >= num_qsm)]
+
+    if len(valid_pairs) == 0:
+        print("[Welded QSM] 0 candidate edges — try increasing search_radius.")
+        return o3d.geometry.TriangleMesh(clean_qsm)
+
+    euclidean_dists = np.linalg.norm(all_nodes[valid_pairs[:, 0]] - all_nodes[valid_pairs[:, 1]], axis=1)
+    
+    # Penalize QSM-to-residual links (2.5x) so twigs chain along residual points and attach only once at base
+    is_anchor_link = (valid_pairs[:, 0] < num_qsm) | (valid_pairs[:, 1] < num_qsm)
+    weights = np.where(is_anchor_link, euclidean_dists * 2.5, euclidean_dists)
+
+    qsm_root_edges = np.column_stack([np.zeros(num_qsm - 1, dtype=int), np.arange(1, num_qsm)])
+    rows = np.concatenate([qsm_root_edges[:, 0], valid_pairs[:, 0]])
+    cols = np.concatenate([qsm_root_edges[:, 1], valid_pairs[:, 1]])
+    vals = np.concatenate([np.full(num_qsm - 1, 1e-9), weights])
+
+    mst = minimum_spanning_tree(csr_matrix((vals, (rows, cols)), shape=(len(all_nodes), len(all_nodes)))).tocoo()
+    G = nx.Graph()
+    for u, v, w in zip(mst.row, mst.col, mst.data):
+        if w > 1e-8:
+            # Store true Euclidean distance for length calculations
+            true_len = float(np.linalg.norm(all_nodes[u] - all_nodes[v]))
+            G.add_edge(int(u), int(v), weight=true_len)
+
+    qsm_set = set(range(num_qsm))
+    for comp in list(nx.connected_components(G)):
+        if comp.isdisjoint(qsm_set):
+            G.remove_nodes_from(comp)
+
+    # 4. Orient outward from QSM anchors and compute total subtree path lengths
+    directed_G = nx.DiGraph()
+    for anchor in qsm_set:
+        if anchor in G:
+            for u, v in nx.bfs_edges(G, source=anchor):
+                if v >= num_qsm:
+                    directed_G.add_edge(u, v, weight=G[u][v]['weight'])
+
+    dist_to_tip = {n: 0.0 for n in directed_G.nodes()}
+    for node in reversed(list(nx.topological_sort(directed_G))):
+        for child in directed_G.successors(node):
+            dist_to_tip[node] = max(dist_to_tip[node], dist_to_tip[child] + directed_G[node][child]['weight'])
+
+    if dist_to_tip:
+        max_found = max(dist_to_tip.values())
+        print(f"[Welded QSM] Longest candidate twig found: {max_found:.4f} (cutoff: {min_branch_total_length:.4f})")
+
+    kept_edges = [
+        (u, v) for u, v in directed_G.edges()
+        if (dist_to_tip[v] + directed_G[u][v]['weight']) >= min_branch_total_length
+    ]
+    print(f"[Welded QSM] Kept branch segments: {len(kept_edges)}")
+
+    if not kept_edges:
+        return o3d.geometry.TriangleMesh(clean_qsm)
+
+    # 5. Build tapered cylinders and merge
+    updated_mesh = o3d.geometry.TriangleMesh(clean_qsm)
+    if not updated_mesh.has_vertex_colors():
+        updated_mesh.paint_uniform_color([0.55, 0.38, 0.24])
+
+    z_axis = np.array([0.0, 0.0, 1.0])
+    verts_list, tris_list, cols_list = [], [], []
+    v_offset = 0
+
+    for u, v in kept_edges:
+        p1, p2 = all_nodes[u], all_nodes[v]
+        vec = p2 - p1
+        length = np.linalg.norm(vec)
+        if length < 1e-7:
+            continue
+
+        anchor = min((nx.ancestors(directed_G, u) | {u}) & qsm_set)
+        parent_r = anchor_radii[anchor]
+        base_r = np.clip(parent_r * 0.6, twig_tip_radius * 1.5, 0.003 * bbox_diag)
+
+        total_len = max(dist_to_tip.get(anchor, min_branch_total_length), 1e-6)
+        ratio = np.clip(dist_to_tip[v] / total_len, 0.0, 1.0)
+        radius = twig_tip_radius + (base_r - twig_tip_radius) * (ratio ** 0.7)
+
+        cyl = o3d.geometry.TriangleMesh.create_cylinder(radius=float(radius), height=float(length), resolution=8)
+        cyl.rotate(rotation_matrix_from_vectors(z_axis, vec), center=(0, 0, 0))
+        cyl.translate(0.5 * (p1 + p2))
+
+        c_verts = np.asarray(cyl.vertices)
+        verts_list.append(c_verts)
+        tris_list.append(np.asarray(cyl.triangles) + v_offset)
+        cols_list.append(np.tile(twig_color, (len(c_verts), 1)))
+        v_offset += len(c_verts)
+
+    twigs_mesh = o3d.geometry.TriangleMesh()
+    twigs_mesh.vertices = o3d.utility.Vector3dVector(np.vstack(verts_list))
+    twigs_mesh.triangles = o3d.utility.Vector3iVector(np.vstack(tris_list))
+    twigs_mesh.vertex_colors = o3d.utility.Vector3dVector(np.vstack(cols_list))
+    updated_mesh += twigs_mesh
+    updated_mesh.compute_vertex_normals()
+
+    return updated_mesh

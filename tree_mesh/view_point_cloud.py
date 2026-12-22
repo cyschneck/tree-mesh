@@ -28,7 +28,10 @@ def load_data(pc_data_file=None):
 	
 
 def compare_graphs(pcd_original, pcd_new,
-					show_wireframe=False, show_back_face=False):
+					show_wireframe=False, show_back_face=False,
+					window_name="",
+					canopy_zoom=False,
+					save_png=False):
 
 	pcd_new.paint_uniform_color([1.0, 0.0, 0.0])  # Color new axis red
 
@@ -36,7 +39,7 @@ def compare_graphs(pcd_original, pcd_new,
 	pcd_original.paint_uniform_color([0.7, 0.7, 0.7])
 	
 	vis = o3d.visualization.VisualizerWithKeyCallback()
-	vis.create_window(window_name="Toggle geoemtry (T)", width=1280, height=720)
+	vis.create_window(window_name=f"Toggle (T): {window_name}", width=1000, height=820)
 	vis.add_geometry(pcd_original)
 	
 	# toggle between graphs
@@ -64,12 +67,34 @@ def compare_graphs(pcd_original, pcd_new,
 	render_opt.mesh_show_wireframe = show_wireframe
 	render_opt.mesh_show_back_face = show_back_face
 
+	if canopy_zoom:
+		# center for canopy screenshots:
+		# Set Camera to Right-Side-Up Isometric ALS View (+Z Up)
+		view_ctl = vis.get_view_control()
+		view_ctl.set_lookat([0.0, 0.0, 0.0])         # Look at the centered cloud origin (X, Y, Z)
+		view_ctl.set_up([0.0, 0.0, 1.0])             # Force +Z (elevation) to point straight UP, [ux, uy, uz] representing the camera's upward orientation
+		view_ctl.set_front([0.0, -1.0, 0.0])         # View from the South looking North, [fx, fy, fz] indicating the position of the camera relative to the lookat point
+		view_ctl.set_zoom(0.25)                       # Frame the full tile (1 fully out)
+	else:
+		# center for full tree  screenshots:
+		# Set Camera to Right-Side-Up Isometric ALS View (+Z Up)
+		view_ctl = vis.get_view_control()
+		view_ctl.set_lookat([0.0, 0.0, -9.0])         # Look at the centered cloud origin (X, Y, Z)
+		view_ctl.set_up([0.0, 0.0, 1.0])             # Force +Z (elevation) to point straight UP, [ux, uy, uz] representing the camera's upward orientation
+		view_ctl.set_front([0.0, -1.0, 0.0])         # View from the South looking North, [fx, fy, fz] indicating the position of the camera relative to the lookat point
+		view_ctl.set_zoom(0.55)                       # Frame the full tile (1 fully out)
+
+	'''
 	# Set Camera to Right-Side-Up Isometric ALS View (+Z Up)
 	view_ctl = vis.get_view_control()
 	view_ctl.set_lookat([0.0, 0.0, 0.0])         # Look at the centered cloud origin (X, Y, Z)
 	view_ctl.set_up([0.0, 0.0, 1.0])             # Force +Z (elevation) to point straight UP, [ux, uy, uz] representing the camera's upward orientation
 	view_ctl.set_front([0.0, -1.0, 0.0])         # View from the South looking North, [fx, fy, fz] indicating the position of the camera relative to the lookat point
 	view_ctl.set_zoom(1.0)                       # Frame the full tile (1 fully out)
+	'''
 
 	vis.run()
+	
+	if save_png:
+		vis.capture_screen_image(f"{window_name}.png", do_render=True)
 	vis.destroy_window()

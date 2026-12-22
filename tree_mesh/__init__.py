@@ -19,3 +19,4 @@ from .branch_cylinders import reconstruct_qsm_from_mst
 from .branch_cylinders import build_unbroken_qsm_mesh
 from .branch_cylinders import smooth_watertight_qsm
 from .branch_cylinders import estimate_poisson_depth
+from .branch_cylinders import enrich_welded_qsm_mesh

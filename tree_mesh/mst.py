@@ -125,7 +125,7 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 
 	return pruned_lines
 
-def smooth_mst(pruned_lines, merge_length_threshold=0.5):
+def smooth_mst(pruned_lines, merge_length_threshold=0.55):
 	# iteratively merge adjacent vertices where the Euclidean distance falls below a certain threshold to smooth lines
 	# TODO: determine optimal merge length threhold
 	
