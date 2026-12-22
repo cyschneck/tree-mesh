@@ -1,0 +1,10 @@
+name: tree-mesh
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.12,<3.15  # minimum support 3.12, maximum support 3.14
+  - scipy               # interpolation and advanced math
+  - numpy
+  - open3d
+  - laspy
+  - networkx
