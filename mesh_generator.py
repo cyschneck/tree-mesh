@@ -4,7 +4,8 @@ import open3d as o3d
 if __name__ == "__main__":
 	save_image = False
 
-	laz_data_file = "testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
+	#laz_data_file = "testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
+	laz_data_file = "testing_data/QueRub_KA10_01/QueRub_KA10_01_2019-09-13_q2_ULS-on.laz"
 	
 	# 1. load into point cloud
 	pcd_original = tree_mesh.load_data(laz_data_file)

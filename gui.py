@@ -1,10 +1,13 @@
+from datetime import datetime
+from pathlib import Path
+
 import numpy as np
 import open3d as o3d
 import open3d.visualization.gui as gui
 import open3d.visualization.rendering as rendering
 import laspy
-from datetime import datetime
-from pathlib import Path
+
+import tree_mesh
 
 class PointCloudApp:
 
@@ -34,9 +37,9 @@ class PointCloudApp:
 		self.panel = gui.Vert(0, gui.Margins(0.5 * em, 0.5 * em, 0.5 * em, 0.5 * em))
 
 		# select file option (with default)
-		self.btn = gui.Button("Select Point Cloud Data")
-		self.btn.set_on_clicked(self._on_change_file)
-		self.panel.add_child(self.btn)
+		self.file_select_btn = gui.Button("Select Point Cloud Data")
+		self.file_select_btn.set_on_clicked(self._on_change_file)
+		self.panel.add_child(self.file_select_btn)
 		self.panel.add_fixed(1.0 * em) # spacing on siderbar
 
 		# point size slider
@@ -47,15 +50,61 @@ class PointCloudApp:
 		self.pt_slider.set_on_value_changed(self._on_point_size_changed)
 		self.panel.add_child(self.pt_slider)
 		self.panel.add_fixed(1.0 * em) # spacing on sidebar
+		
+		# run mesh generation
+		self.run_mesh_btn = gui.Button("Run Mesh Generation")
+		self.run_mesh_btn.set_on_clicked(self._on_run_mesh_generator)
+		self.panel.add_child(self.run_mesh_btn)
+		self.panel.add_fixed(1.0 * em) # spacing on sidebar
+		
+		# display layers generated
+		self.panel.add_child(gui.Label("Mesh Layers"))
+		self.mean_shift_btn = gui.Button("Mean Shift")
+		self.mean_shift_btn.enabled = False
+		self.panel.add_child(self.mean_shift_btn)
+
+		self.delaunay_tri_btn = gui.Button("3D Delaunay Triangulation")
+		self.delaunay_tri_btn.enabled = False
+		self.panel.add_child(self.delaunay_tri_btn)
+
+		self.raw_mst_btn = gui.Button("Raw MST")
+		self.raw_mst_btn.enabled = False
+		self.panel.add_child(self.raw_mst_btn)
+
+		self.prune_mst_btn = gui.Button("Pruned MST")
+		self.prune_mst_btn.enabled = False
+		self.panel.add_child(self.prune_mst_btn)
+
+		self.smoothed_mst_btn = gui.Button("Smoothed MST")
+		self.smoothed_mst_btn.enabled = False
+		self.panel.add_child(self.smoothed_mst_btn)
+
+		self.simplified_mst_btn = gui.Button("Simplifed MST")
+		self.simplified_mst_btn.enabled = False
+		self.panel.add_child(self.simplified_mst_btn)
+
+		self.cylinders_mst_btn = gui.Button("Cylinders along MST")
+		self.cylinders_mst_btn.enabled = False
+		self.panel.add_child(self.cylinders_mst_btn)
+
+		self.single_qsm_btn = gui.Button("Single QSM")
+		self.single_qsm_btn.enabled = False
+		self.panel.add_child(self.single_qsm_btn)
+
+		self.branches_qsm_btn = gui.Button("Brnaches along QSM")
+		self.branches_qsm_btn.enabled = False
+		self.panel.add_child(self.branches_qsm_btn)
+		self.panel.add_fixed(1.0 * em) # spacing under buttons on sidebar
 
 		# Z-Axis Height Filter
+		'''
 		self.panel.add_child(gui.Label("Max Z Height Cutoff"))
 		self.z_slider = gui.Slider(gui.Slider.DOUBLE)
 		self.z_slider.set_limits(self.z_min, self.z_max) # slider limits set to point cloud min/max
 		self.z_slider.double_value = self.current_z_cutoff
 		self.z_slider.set_on_value_changed(self._on_z_changed)
 		self.panel.add_child(self.z_slider)
-		self.panel.add_fixed(1.0 * em) # spacing on siderbar
+		self.panel.add_fixed(1.0 * em) # spacing on siderbar'''
 
 		# reset to default
 		reset_btn = gui.Button("Reset View & Filters")
@@ -80,7 +129,7 @@ class PointCloudApp:
 		r = self.window.content_rect
 		panel_width = 250 # size of panel sidebar
 		btn_height = 30   # button height
-		self.btn.frame = gui.Rect(r.x, r.y, 150, btn_height) # fit button
+		#self.btn.frame = gui.Rect(r.x, r.y, 150, btn_height) # fit button
 		self.scene.frame = gui.Rect(r.x, r.y, r.width - panel_width, r.height)
 		self.panel.frame = gui.Rect(
 			r.get_right() - panel_width, r.y, panel_width, r.height
@@ -111,7 +160,7 @@ class PointCloudApp:
 		
 		# load selected file
 		self.scene.scene.clear_geometry()
-		pcd = load_data(path_to_file)
+		pcd = tree_mesh.load_data(path_to_file)
 		
 		# update pcd and display
 		def apply_new_pcd(): # defer scene update until after FileDialog finishes
@@ -119,6 +168,10 @@ class PointCloudApp:
 			self._update_geometry(reset_camera=True, update_pcd=pcd)
 		gui.Application.instance.post_to_main_thread(self.window, apply_new_pcd)
 
+	def _on_run_mesh_generator(self):
+		# run mesh generator and return files as layers
+		pass
+	
 	def _on_screenshot(self):
 		# save screenshot based on timestamp to local file
 		timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -177,8 +230,8 @@ class PointCloudApp:
 			self.z_max = np.max(np.asarray(points)[:, 2])
 			self.z_min = np.min(np.asarray(points)[:, 2])
 			self.current_z_cutoff = self.z_max
-			self.z_slider.set_limits(self.z_min, self.z_max)
-			self.z_slider.double_value = self.current_z_cutoff
+			#self.z_slider.set_limits(self.z_min, self.z_max)
+			#self.z_slider.double_value = self.current_z_cutoff
 
 		points = np.asarray(self.pcd.points)
 		mask = points[:, 2] <= self.current_z_cutoff
@@ -205,29 +258,11 @@ class PointCloudApp:
 		gui.Application.instance.run()
 
 
-def load_data(pc_data_file=None):
-	# Read the .laz file
-	las = laspy.read(pc_data_file)
-
-	# Extract and stack xyz coordinates
-	points = np.vstack((las.x, las.y, las.z)).T
-	points -= points.mean(axis=0) # center at origin
-	
-	# compute the mean/centroid
-	points -= np.mean(points, axis = 0) # points - centroid
-
-	# Open3D PointCloud
-	pcd = o3d.geometry.PointCloud()
-	pcd.points = o3d.utility.Vector3dVector(points)
-	
-	return pcd
-
 if __name__ == "__main__":
-	testing_data_dir = Path(__file__).resolve().parents[2]
-	laz_data_file = f"{testing_data_dir}/testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
-	#laz_data_file = f"{testing_data_dir}/testing_data/QueRub_KA10_01/QueRub_KA10_01_2019-09-13_q2_ULS-on.laz"
+	laz_data_file = "testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
+	#laz_data_file = "testing_data/QueRub_KA10_01/QueRub_KA10_01_2019-09-13_q2_ULS-on.laz"
 	
-	pcd_original = load_data(laz_data_file)
+	pcd_original = tree_mesh.load_data(laz_data_file)
 
 	# Launch widget
 	file_name = laz_data_file.split("/")[-1]
