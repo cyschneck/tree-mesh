@@ -15,6 +15,8 @@ Based on workflow from:
 
 Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accurate, Detailed, and Automatic Modelling of Laser-Scanned Trees_. Remote Sensing, 11(18), 2074. https://doi.org/10.3390/rs11182074 
 
+Example from: PinSyl_KA10_01 (Weiser et al.) for _Pinus sylvestris_ ([Scots pine](https://en.wikipedia.org/wiki/Pinus_sylvestris))
+
 | Mesh Generation  | Tree  | Canopy |
 |----------|-------|--------|
 | Raw Point Cloud   | ![alt text](readme_examples/1_point_cloud.png "raw point cloud")  | ![alt text](readme_examples/1a_point_cloud.png "raw point cloud")     |
@@ -37,6 +39,24 @@ Weiser, H., Schäfer, J., Winiwarter, L., Krašovec, N., Fassnacht, F. E., & Hö
 Online download:
 
 Weiser, Hannah; Schäfer, Jannika; Winiwarter, Lukas; Krašovec, Nina; Seitz, Christian; Schimka, Marian; Anders, Katharina; Baete, Daria; Braz, Andressa Soarez; Brand, Johannes; Debroize, Denis; Kuss, Paula; Martin, Lioba Lucia; Mayer, Angelo; Schrempp, Torben; Schwarz, Lisa-Maricia; Ulrich, Veit; Fassnacht, Fabian E; Höfle, Bernhard (2022): _Terrestrial, UAV-borne, and airborne laser scanning point clouds of central European forest plots, Germany, with extracted individual trees and manual forest inventory measurements_ [dataset]. PANGAEA, https://doi.org/10.1594/PANGAEA.942856
+
+```
+Files:	All files referred to in data matrix can be downloaded in one go as ZIP <https://download.pangaea.de/dataset/942856/allfiles.zip> or TAR <https://download.pangaea.de/dataset/942856/allfiles.tar> (PANGAEA user account required). To download single files, use the filename from data matrix appended to "https://download.pangaea.de/dataset/942856/files/".
+*/
+Event	Binary (Size) [Bytes]	Binary
+BR01	14.9 GBytes	BR01.zip
+BR02	18.4 GBytes	BR02.zip
+BR03	12.6 GBytes	BR03.zip
+BR04	5.2 GBytes	BR04.zip
+BR05	16.1 GBytes	BR05.zip
+BR06	8.7 GBytes	BR06.zip
+BR07	9 GBytes	BR07.zip
+BR08	12 GBytes	BR08.zip
+KA09	8.5 GBytes	KA09.zip
+KA10	7 GBytes	KA10.zip
+KA11	8.1 GBytes	KA11.zip
+SP02	9.8 GBytes	SP02.zip
+```
 
 ## Running script
 

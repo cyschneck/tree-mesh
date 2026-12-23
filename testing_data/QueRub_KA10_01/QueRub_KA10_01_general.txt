@@ -1,0 +1,2 @@
+Species	Latitude (EPSG:4326)	Longitude (EPSG:4326)	Easting [m]	Northing [m]	Height [m]
+Quercus rubra	49.028928	8.416154	457320.865125	5430835.806500	162.096008
