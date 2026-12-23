@@ -299,9 +299,8 @@ def reconstruct_qsm_from_mst(
 				})
 		combined_mesh += create_frustum_mesh(p0_fit, p1_fit, r_base, r_top)
 	return cylinders, combined_mesh
-
-import numpy as np
-import open3d as o3d
+	
+########
 
 
 def transport_frame(

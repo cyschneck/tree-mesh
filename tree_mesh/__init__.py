@@ -1,3 +1,6 @@
+# Tree Mesh Class
+from .tree_mesh_class import TreeMesh
+
 # Load and view data
 from .view_point_cloud import load_data
 from .view_point_cloud import compare_graphs

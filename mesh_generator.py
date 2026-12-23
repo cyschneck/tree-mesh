@@ -4,9 +4,12 @@ import open3d as o3d
 if __name__ == "__main__":
 	save_image = False
 
-	#laz_data_file = "testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
-	laz_data_file = "testing_data/QueRub_KA10_01/QueRub_KA10_01_2019-09-13_q2_ULS-on.laz"
+	laz_data_file = "testing_data/PinSyl_KA10_01/PinSyl_KA10_01_2019-09-13_q2_ULS-on.laz"
+	#laz_data_file = "testing_data/QueRub_KA10_01/QueRub_KA10_01_2019-09-13_q2_ULS-on.laz"
+	tree_example = tree_mesh.TreeMesh(filename=laz_data_file)
+	tree_mesh.compare_graphs(tree_example.pcd, tree_example.pcd_mean_shifted, window_name="1_point_cloud", save_png=save_image) # compare plots
 	
+	'''
 	# 1. load into point cloud
 	pcd_original = tree_mesh.load_data(laz_data_file)
 	
@@ -74,7 +77,7 @@ if __name__ == "__main__":
 	#tree_mesh.compare_graphs(unbroken_mesh, updated_qsm, window_name="9a_single_qsm", save_png=save_image, canopy_zoom=True) # compare plots
 	#tree_mesh.compare_graphs(updated_qsm, unbroken_mesh, window_name="10_branches_qsm", save_png=save_image) # compare plots
 	#tree_mesh.compare_graphs(updated_qsm, unbroken_mesh, window_name="10a_branches_qsm", save_png=save_image, canopy_zoom=True) # compare plots
-
+	'''
 	# 11. smoothed mesh
 	'''
 	poisson_depth = tree_mesh.estimate_poisson_depth(
