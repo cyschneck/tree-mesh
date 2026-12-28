@@ -52,9 +52,9 @@ class PointCloudApp:
 
 		# point size slider
 		self.panel.add_child(gui.Label("Point Size"))
-		self.pt_slider = gui.Slider(gui.Slider.DOUBLE)
-		self.pt_slider.set_limits(0.5, 10.0)
-		self.pt_slider.double_value = self.point_size
+		self.pt_slider = gui.Slider(gui.Slider.INT)
+		self.pt_slider.set_limits(1, 10)
+		self.pt_slider.int_value = int(self.point_size)
 		self.pt_slider.set_on_value_changed(self._on_point_size_changed)
 		self.panel.add_child(self.pt_slider)
 		self.panel.add_fixed(1.0 * em) # spacing on sidebar
@@ -196,7 +196,9 @@ class PointCloudApp:
 		# update pcd and display
 		def apply_new_pcd(): # defer scene update until after FileDialog finishes
 			self.window.title = f"Open3D Point Cloud - {file_name}" # update window name with new file
+			self.file_with_path = path_to_file
 			self._update_geometry(reset_camera=True, update_pcd=pcd)
+		
 		gui.Application.instance.post_to_main_thread(self.window, apply_new_pcd)
 
 	def _on_run_mesh_generator(self):
@@ -239,7 +241,7 @@ class PointCloudApp:
 		self.app.post_to_main_thread(self.window, on_complete)
 
 	def _animate_spinner(self):
-		frames = ['|', '/', '-', '\\']
+		frames = ['|', '/', '--', '\\']
 
 		idx = 0
 		while self.is_loading:
@@ -286,6 +288,17 @@ class PointCloudApp:
 		else:  # PointCloud
 			mat.shader = "defaultUnlit"
 			mat.point_size = self.point_size
+			
+		# wireframe
+		if button_name == "delaunay_triangle":
+			# wireframe as LineSet
+			wire_mat = rendering.MaterialRecord()
+			wire_mat.shader = "unlitLine"
+			wire_mat.line_width = 1.5  # Line thickness in pixels (adjust for HiDPI)
+			wire_mat.base_color = [0.0, 0.0, 0.0, 1.0]  # Black RGBA
+			wireframe = o3d.geometry.LineSet.create_from_triangle_mesh(layer_dict[button_name])
+			self.scene.scene.add_geometry("mesh_wireframe", wireframe, wire_mat)
+			
 
 		self.scene.scene.add_geometry("active_geometry", layer_dict[button_name], mat)
 
