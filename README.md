@@ -11,11 +11,19 @@
 1. Single QSM mesh
 1. Branches in QSM mesh
 
+### TODO
+- Add logic to adding in smallest branches
+- 1. Prevent from growing on trunk (TODO: identify trunk)
+- 2. Grow branches based on tree morphology (alternate vs symmetrical branching)
+- Implement fix to ensure QSM is a closed mesh for exporting
+- Export mesh to blender for coloring
+- Class/config/etc file to input species specific values (i.e. alternate/symmetrical branching)
+
 Based on workflow from:
 
 Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accurate, Detailed, and Automatic Modelling of Laser-Scanned Trees_. Remote Sensing, 11(18), 2074. https://doi.org/10.3390/rs11182074 
 
-Example from: PinSyl_KA10_01 (Weiser et al.) for _Pinus sylvestris_ ([Scots pine](https://en.wikipedia.org/wiki/Pinus_sylvestris))
+Example from: PinSyl_KA10_01 (Weiser et al. 2022) for _Pinus sylvestris_ ([Scots pine](https://en.wikipedia.org/wiki/Pinus_sylvestris))
 
 | Mesh Generation  | Tree  | Canopy |
 |----------|-------|--------|
@@ -58,11 +66,21 @@ KA11	8.1 GBytes	KA11.zip
 SP02	9.8 GBytes	SP02.zip
 ```
 
-## Running script
+## How to run script
+Easiest method: running through repo's gui:
 
-Window (WSL) issue running open3d viewer locally on windows
+```python
+python gui.py
+```
+
+<img width="1032" height="795" alt="image" src="https://github.com/user-attachments/assets/c4407bb4-1723-42b9-95f2-1b59bae094b6" />
+
+### Errors running script
+
+Window (WSL) issue running open3d viewer locally on windows, fixed via exports:
 
 ```
 export XDG_SESSION_TYPE=x11
 export GALLIUM_DRIVER=d3d12
 export MESA_LOADER_DRIVER_OVERRIDE=d3d12
+```
