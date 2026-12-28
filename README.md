@@ -23,7 +23,7 @@ Based on workflow from:
 
 Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accurate, Detailed, and Automatic Modelling of Laser-Scanned Trees_. Remote Sensing, 11(18), 2074. https://doi.org/10.3390/rs11182074 
 
-Example from: PinSyl_KA10_01 (Weiser et al.) for _Pinus sylvestris_ ([Scots pine](https://en.wikipedia.org/wiki/Pinus_sylvestris))
+Example from: PinSyl_KA10_01 (Weiser et al. 2022) for _Pinus sylvestris_ ([Scots pine](https://en.wikipedia.org/wiki/Pinus_sylvestris))
 
 | Mesh Generation  | Tree  | Canopy |
 |----------|-------|--------|
