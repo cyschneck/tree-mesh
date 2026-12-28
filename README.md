@@ -11,6 +11,14 @@
 1. Single QSM mesh
 1. Branches in QSM mesh
 
+### TODO
+- Add logic to adding in smallest branches
+- 1. Prevent from growing on trunk (TODO: identify trunk)
+- 2. Grow branches based on tree morphology (alternate vs symmetrical branching)
+- Implement fix to ensure QSM is a closed mesh for exporting
+- Export mesh to blender for coloring
+- Class/config/etc file to input species specific values (i.e. alternate/symmetrical branching)
+
 Based on workflow from:
 
 Du, S., Lindenbergh, R., Ledoux, H., Stoter, J., & Nan, L. (2019). _AdTree: Accurate, Detailed, and Automatic Modelling of Laser-Scanned Trees_. Remote Sensing, 11(18), 2074. https://doi.org/10.3390/rs11182074 
@@ -58,7 +66,7 @@ KA11	8.1 GBytes	KA11.zip
 SP02	9.8 GBytes	SP02.zip
 ```
 
-## Running script
+## Errors running script
 
 Window (WSL) issue running open3d viewer locally on windows
 
@@ -66,3 +74,11 @@ Window (WSL) issue running open3d viewer locally on windows
 export XDG_SESSION_TYPE=x11
 export GALLIUM_DRIVER=d3d12
 export MESA_LOADER_DRIVER_OVERRIDE=d3d12
+```
+
+## How to run script
+Easiest method: running through repo's gui:
+
+```python
+python gui.py
+```
