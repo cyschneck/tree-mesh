@@ -66,19 +66,21 @@ KA11	8.1 GBytes	KA11.zip
 SP02	9.8 GBytes	SP02.zip
 ```
 
-## Errors running script
-
-Window (WSL) issue running open3d viewer locally on windows
-
-```
-export XDG_SESSION_TYPE=x11
-export GALLIUM_DRIVER=d3d12
-export MESA_LOADER_DRIVER_OVERRIDE=d3d12
-```
-
 ## How to run script
 Easiest method: running through repo's gui:
 
 ```python
 python gui.py
+```
+
+<img width="1032" height="795" alt="image" src="https://github.com/user-attachments/assets/c4407bb4-1723-42b9-95f2-1b59bae094b6" />
+
+### Errors running script
+
+Window (WSL) issue running open3d viewer locally on windows, fixed via exports:
+
+```
+export XDG_SESSION_TYPE=x11
+export GALLIUM_DRIVER=d3d12
+export MESA_LOADER_DRIVER_OVERRIDE=d3d12
 ```
