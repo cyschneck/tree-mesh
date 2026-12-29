@@ -23,6 +23,8 @@ def load_data(pc_data_file=None):
 	#else:
 	#	colors = elevation_to_rgb(points[:, 2])
 	#pcd.colors = o3d.utility.Vector3dVector(colors)
+
+	print(f"[Load Data] Input data points = {len(np.asarray(pcd.points))}")
 	
 	return pcd
 	
