@@ -1,5 +1,7 @@
 # tree-mesh
 
+(WIP)
+
 1. Load Raw Point Cloud Data
 1. Mean Shift
 1. 3D Delaunay Triangulation
@@ -8,8 +10,8 @@
 1. Smooth MST
 1. Simplify MST via Single Child Collapse and merging
 1. Cylinders along MST
-1. Single QSM mesh
-1. Branches in QSM mesh
+1. Weld together into a single QSM mesh
+1. Reintroduce smaller branches into the welded QSM mesh
 
 ### TODO
 - Add logic to adding in smallest branches
