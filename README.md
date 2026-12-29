@@ -67,7 +67,7 @@ SP02	9.8 GBytes	SP02.zip
 ```
 
 ## How to run script
-Easiest method: running through repo's gui:
+Easiest method, running through repo's gui:
 
 ```python
 python gui.py
@@ -84,3 +84,7 @@ export XDG_SESSION_TYPE=x11
 export GALLIUM_DRIVER=d3d12
 export MESA_LOADER_DRIVER_OVERRIDE=d3d12
 ```
+
+### Steps breakdown
+
+TODO
