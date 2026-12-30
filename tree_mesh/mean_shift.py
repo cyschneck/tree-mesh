@@ -2,7 +2,9 @@ import numpy as np
 import scipy
 import open3d as o3d
 
-# Shift high-density main-branch points towards the local mean (medial) axes
+'''
+	Shift high-density main-branch points towards the local mean (medial) axes
+'''
 
 def mean_shift_medial_axis(points, k=40, max_iter=10, tolerance=1e-4, use_gaussian=True):
 	"""Iteratively shifts points toward local density centroids (medial axes)
@@ -66,8 +68,9 @@ def mean_shift_medial_axis(points, k=40, max_iter=10, tolerance=1e-4, use_gaussi
 			# break early if shift distance is less than the required tolerance
 			break
 			
-	# convert numpy array back to open3d point cloud
+	# convert numpy array back to Open3D point cloud
 	pcd_mean_shifted = o3d.geometry.PointCloud()
 	pcd_mean_shifted.points = o3d.utility.Vector3dVector(shifted_points)
+	print(f"[Mean-Shift] Mean-shifted points = {len(pcd_mean_shifted.points)}")
 	
 	return pcd_mean_shifted

@@ -11,11 +11,12 @@ class TreeMesh:
 		# 1. load into point cloud
 		self.pcd = tree_mesh.load_data(self.file_with_path)
 		
-		# 2. mean-shift: determine the skeleton/centerline of the point cloud
+		# 2. mean-shift: determine the center points of the point cloud via mean
 		self.pcd_mean_shifted = tree_mesh.mean_shift_medial_axis(points=self.pcd)
 
 		# 3. 3d delaunay triangulation without downsampling, using mean shifted points
-		self.del_mesh_triangle = tree_mesh.triangle_mesh(self.pcd_mean_shifted)
+		self.delaunay_triangle_mesh = tree_mesh.delaunay_triangle_mesh(self.pcd_mean_shifted)
+		exit()
 		
 		# 4. Compute raw Minimum Spanning Tree from lowest vertex
 		self.mst_lines, self.mst_csr = tree_mesh.compute_raw_mst(self.del_mesh_triangle)

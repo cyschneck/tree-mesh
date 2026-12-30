@@ -9,7 +9,7 @@ from .helper import compare_graphs
 from .mean_shift import mean_shift_medial_axis
 
 # Create Delaunay Triangles from Points
-from .delaunay_triangulation import triangle_mesh
+from .delaunay_triangulation import delaunay_triangle_mesh
 
 # Compute tree from triangles
 from .mst import compute_raw_mst
