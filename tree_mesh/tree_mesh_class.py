@@ -30,19 +30,19 @@ class TreeMesh:
 		
 		# 7. Single Child Collapse
 		self.collapsed_mst_lines, self.new_root = tree_mesh.collapse_single_child_vertices(self.smoothed_mst_lines, self.new_root)
-		exit()
 		
 		# 8. Cylinders along MST
-		self.cylinders, self.qsm_mesh = tree_mesh.reconstruct_qsm_from_mst(
+		self.cylinders_attr, self.qsm_mesh = tree_mesh.reconstruct_qsm_from_mst(
 			pcd=self.pcd,
 			mst_lineset=self.collapsed_mst_lines,
-			max_trunk_radius=0.85,   # Upper search radius at the base of the trunk (meters) (scot's pine can reach 0.85 m)
-			da_vinci_exponent=1.8,   # Pipe-model exponent (typically 1.8s to 2.5)
-			allometric_weight=0.6    # Regularization strength against LiDAR noise/occlusion
+			max_trunk_radius=0.85,   
+			da_vinci_exponent=1.8,   
+			allometric_weight=0.6
 		)
+		exit()
 		
 		# 9. Single QSM mesh
-		self.unbroken_mesh = tree_mesh.build_unbroken_qsm_mesh(self.cylinders, resolution=20)
+		self.unbroken_mesh = tree_mesh.build_unbroken_qsm_mesh(self.cylinders_attr, resolution=20)
 		
 		# 10. Add in smaller branches from raw point cloud and unbroken QSM
 		# Generate updated mesh with smaller branches grafted on

@@ -262,7 +262,7 @@ class PointCloudApp:
 		layer_dict = {
 					"raw_pcd": self.tree_mesh.pcd,
 					"mean_shift": self.tree_mesh.pcd_mean_shifted,
-					"delaunay_triangle": self.tree_mesh.del_mesh_triangle,
+					"delaunay_triangle": self.tree_mesh.delaunay_triangle_mesh,
 					"raw_mst": self.tree_mesh.mst_lines,
 					"pruned_mst": self.tree_mesh.pruned_mst_lines,
 					"smoothed_mst": self.tree_mesh.smoothed_mst_lines,

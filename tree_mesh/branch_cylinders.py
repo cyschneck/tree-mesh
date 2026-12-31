@@ -1,33 +1,195 @@
 import numpy as np
 import open3d as o3d
-from scipy.optimize import least_squares
-from scipy.spatial import cKDTree
+import scipy
 from collections import deque
 
+'''
+	Construct Quantitative Structure Model (QSM) for branches via cylinders from Open3D point cloud and MST LineSet data
+'''
+
+'''
+	Part One: Construct complete QSM from MST
+'''
+######## start of reconstruct_qsm_from_mst()
+
+def reconstruct_qsm_from_mst(
+		pcd: o3d.geometry.PointCloud,
+		mst_lineset: o3d.geometry.LineSet,
+		max_trunk_radius: float = 0.5,
+		da_vinci_exponent: float = 2.2,
+		allometric_weight: float = 0.6
+	):
+	"""Reconstructs a complete Quantitative Structure Model (QSM) from an Open3D PointCloud and an MST LineSet
+	
+	Input:
+		pcd: 
+		mst_lines: (points, lines) Open3D LineSet representing the final MST with collapsed single child vertices
+		max_trunk_radius: (float) Max expected size for trunk measured at the base of the trunk (meters) (example: Scot's Pine can reach 0.85 m)
+		da_vinci_exponent: (float) Pipe-model exponent (Δ or α), denotes how the cross-sectional area is conserved as each parent branch splits to smaller child branches (typically 1.8 to 2.5)
+		allometric_weight: (float) allometric weight regularization strength (λ) against LiDAR noise/occlusion
+	Output:
+		cylinders_attr: List of dicts with geometry & volume per segment
+		combined_mesh: Merged Open3D TriangleMesh of the reconstructed tree
+	"""
+	print(f"[Cylinders along MST] Reconstructing QSM from {len(pcd.points)} pcd points")
+	
+	# TODO: expose max_trunk_radius
+	# TODO: determine/expose da_vinci_exponent
+	## < 2.0 = child branches have a smaller combined area than the parent
+	##   2.0 = exact conservation of the classic da Vinci rule (same cross-sectional area, balanced, natural proprotions of mature deciduous trees)
+	## > 2.0 = child branches have a larger combined area than the parent, produces thicker, heavy upper limbs and a dense spreading canopy (e.g. oaks)
+	# TODO: determine/expose allometric_weight
+	## TODO: set up tuning workflow from reference trees
+	## Clean TLS: 0.05 to 0.25
+	## Noisy ALS: 0.3 to 1.0+
+	## TODO: investigate inverse variance weighting (sets λ proportional to the ratio of sensor measurement noise variance to natural biological allometric variance
+	## λ decreases as local point density increases
+	## λ increases (x2 to x5) for canopy occlusion for understory trees and lower steams where beam occlusion causes geometric uncertainity
+	## Range between 0.1 and 0.5 = smoothes out radial noise and bridges stem gaps, while keeping natural tree bends
+	### Requires species/stand specific allometric measurements
+	## Over 2, forces tree to exact average allometric curves (ignores LiDAR geometry), which can suppress biology (e.g. broken branches)
+
+	# convert point cloud to numpy array
+	pcd_points = np.asarray(pcd.points)
+	
+	# convert points into k nearest-neighbors lookup tree
+	kdtree = scipy.spatial.KDTree(pcd_points)
+
+	# build directed BFS tree
+	nodes, bfs_order, parent_map, children_map = build_directed_tree(mst_lineset)
+
+	# Precompute subtree path lengths for proportional Da Vinci splitting at forks
+	subtree_len = {i: 0.0 for i in range(len(nodes))} # track length of subtrees
+	for u in reversed(bfs_order):
+		for v in children_map[u]:
+			edge_l = np.linalg.norm(nodes[v] - nodes[u])
+			subtree_len[u] += edge_l + subtree_len[v]
+
+	# initalize information for cylinders/mesh
+	node_top_radius = {}
+	cylinders_attr = []
+	combined_mesh = o3d.geometry.TriangleMesh()
+
+	# iterate through tree, in BFS order from top down over the internal (non-leaf) nodes, skipping any leaf nodes without children
+	for u in bfs_order:
+		children = children_map[u] # checks for children
+		
+		# only runs check on parent nodes
+		if not children:  # skips leaf nodes (nodes with no children)
+			continue
+
+		# Determine expected radii for outgoing child edges using Da Vinci's Rule
+		# r_parent^k = sum(r_child_i^k), weighted by child subtree length
+		# Propgates branch thickness radii from parent node to children branches based on Da Vinci Rule
+		if u in node_top_radius:
+			r_parent = node_top_radius[u]
+			child_weights = []
+			for v in children:
+				w = np.linalg.norm(nodes[v] - nodes[u]) + subtree_len[v] # calculate total structural load (weight) by adding Eucildean length to segment from u to v and then propogating down the total length to subsequenct branches
+				child_weights.append(max(w, 1e-4)) # append weight (min weight set to 1e-4 to avoid division by zero)
+			total_w = sum(child_weights) # calculate the total weight of the branch with all downstream branches
+			expected_radii = [
+				r_parent * ((w / total_w) ** (1.0 / da_vinci_exponent)) # w/total w = child branche's proportional share to total downstream branch length, and applies scaling to compute each child's adius
+				for w in child_weights
+			]
+		else:
+			# Root node: unconstrained initial trunk fit bounded by max_trunk_radius
+			expected_radii = [None] * len(children)
+
+		# calculate cylidner attributes for each branch
+		for v, exp_r in zip(children, expected_radii):
+			# iterates over each child node (v) with the associated radius (defaults to None)
+			
+			# define 3D line segment (edge) for a branch starting at parent u and ending at child v
+			p_start = nodes[u] 
+			p_end = nodes[v]
+			
+			# set maximum radial search distance around the start -> end segement
+
+			# calculate radius with buffer
+			if exp_r is not None:
+				# for a known radius, multiply by the buffer of 80%
+				# TODO: expose buffer
+				search_rad = (exp_r * 1.8)
+			else:
+				# else, default to maximum for trunk
+				search_rad = max_trunk_radius
+
+			# determine points within a cylindrical bounding volume around an MST edge
+			seg_pts = extract_segment_points(pcd_points, kdtree, p_start, p_end, search_rad)
+			
+			# calculate poistions for the generalized cylinder/frustum
+			p0_fit, p1_fit, base_radius, radius_top = fit_generalized_cylinder(
+				seg_pts,
+				p_start,
+				p_end,
+				expected_r_base=exp_r,
+				allometric_weight=allometric_weight
+			)
+
+			# assign the radius at the tip of the parent segement (u) as the starting radius for the child node (v)
+			node_top_radius[v] = radius_top
+
+			# calculate the 3D geometric volume of the fitted frustum using the endpoints and optimized radii
+			length = np.linalg.norm(p1_fit - p0_fit) # calculate the height of the frustum
+			volume = (np.pi * length / 3.0) * (base_radius**2 + base_radius * radius_top + radius_top**2) # calculate the frustum's volume
+
+			# track each cylinder's attributes
+			cylinders_attr.append({
+									"parent_node": u,
+									"child_node": v,
+									"p_start": p0_fit,
+									"p_end": p1_fit,
+									"r_base": base_radius,
+									"r_top": radius_top,
+									"length": length,
+									"volume": volume
+								})
+		
+		# compute the 3D triangle mesh of the frustum segment (from start -> end) and merge into a single combined mesh for the full reconstructed tree QSM
+		combined_mesh += create_frustum_mesh(p0_fit, p1_fit, base_radius, radius_top)
+	
+	return cylinders_attr, combined_mesh
 
 def build_directed_tree(lineset: o3d.geometry.LineSet, root_idx: int = None):
+	"""Internal function
+		Orients an undirected MST LineSet into a directed parent-to-child tree starting from the lowest Z-coordinate node (root)
+	
+	Input:
+		mst_lines: (points, lines) Open3D LineSet representing the final MST with collapsed single child vertices
+		root_idx: (int) Index of root node
+	Output:
+		nodes: (np.ndarray) array of LineSet points of tree
+		bfs_order: (list) list of breadth-first search order for nodes visted in sequence, beginning with the starting node
+		parent_map: (dict) dictionary map of each node to the node that is discovered it (next node -> current node), walking backward through dictionary from any target node will reconstruct the shortest unweighted path back to the root
+		children_map: (dict) dictionary map of each node to the list of nodes it directly discvoered (current node -> [child 1, child 2, etc...], which can be used to turn the graph into a directed BFS tree without cross/back edges
+	
 	"""
-	Orients an undirected MST LineSet into a directed parent-to-child tree
-	starting from the lowest Z-coordinate node (root) unless specified.
-	"""
+
+	# convert linset to numpy arrays of nodes and edges
 	nodes = np.asarray(lineset.points)
 	edges = np.asarray(lineset.lines)
 
+	# if root node is not passed, assume root index is the smallest node value
 	if root_idx is None:
 		root_idx = int(np.argmin(nodes[:, 2]))
 
+	# set up adjacenecy list representation of the unidirected graph
 	adj = {i: [] for i in range(len(nodes))}
 	for u, v in edges:
 		adj[u].append(v)
 		adj[v].append(u)
 
+	# set up empty outputs
 	parent_map = {root_idx: None}
 	children_map = {i: [] for i in range(len(nodes))}
 	bfs_order = []
 
+	# set up queue, remove root index and track
 	queue = deque([root_idx])
 	visited = {root_idx}
 
+	# iterate through undirected graph and build map of parent/child nodes
 	while queue:
 		curr = queue.popleft()
 		bfs_order.append(curr)
@@ -40,96 +202,180 @@ def build_directed_tree(lineset: o3d.geometry.LineSet, root_idx: int = None):
 
 	return nodes, bfs_order, parent_map, children_map
 
-
-def extract_segment_points(
-	pcd_points: np.ndarray,
-	kdtree: cKDTree,
-	p_start: np.ndarray,
-	p_end: np.ndarray,
-	search_radius: float
-) -> np.ndarray:
+def extract_segment_points(pcd_points: np.ndarray,
+							kdtree: scipy.spatial.KDTree,
+							p_start: np.ndarray,
+							p_end: np.ndarray,
+							search_radius: float
+						) -> np.ndarray:
+	"""Internal function
+		Extracts points within a cylindrical bounding volume around an MST edge
+	
+	Input:
+		pcd_points: (np.ndarray) array of point cloud points
+		kdtree: (scipy.spatial.KDTree) scipy.spatial.KDTree from pcd_points
+		p_start: (np.ndarray) coordinates xyz of starting point on parent u (nodes[u])
+		p_end: (np.ndarray) coordinates xyz of ending point on child v (nodes[v])
+		search_radius: (float) 
+	Output:
+		seg_pts: (np.ndarray)
 	"""
-	Extracts points within a cylindrical bounding volume around an MST edge.
-	"""
+	
+	# compute the directional vector as a 3D displacement vector point from parent node (p_start) to child node (p_end)
 	seg_vec = p_end - p_start
+	# compute the Euclidean length of branch segement from p_start to p_end
 	seg_len = np.linalg.norm(seg_vec)
+	
+	# error catch: set default if length is too small and will create division by zero errors (return a 3D array with empty values) if points are too close or overalpping
 	if seg_len < 1e-6:
 		return np.empty((0, 3))
 
+	# normalize unit direction vector
 	axis = seg_vec / seg_len
+	
+	# calculate the midpoint along the segment from parent to child
 	midpoint = 0.5 * (p_start + p_end)
 
-	# Spherical broad-phase query
-	sphere_rad = 0.5 * seg_len + search_radius
-	candidate_idx = kdtree.query_ball_point(midpoint, sphere_rad)
-	if not candidate_idx:
+	# Spherical broad-phase query to find all point cloud indices which lie within the branch's search cylinder
+	sphere_rad = 0.5 * seg_len + search_radius # compute the radius of the bounding sphere centered at the segment's midpoint which the cylidner will enclose (rounded caps along the endpoints)
+	candidate_idx = kdtree.query_ball_point(midpoint, sphere_rad) # query spatial index (O(logN + k)) to return index points within the sphere
+	if not candidate_idx: # error catch: if none found, return an empty 3D array
 		return np.empty((0, 3))
 
-	candidates = pcd_points[candidate_idx]
-	rel = candidates - p_start
+	# collect all canidate points positions from point cloud
+	candidates = pcd_points[candidate_idx] # slice out candidate points
+	rel = candidates - p_start # shift points to local coordinate system, centered at p_pstart
 
-	# Project onto edge axis to filter longitudinal bounds
-	t = rel @ axis
-	in_length = (t >= 0.0) & (t <= seg_len)
+	# Project each candidate point onto the branch axis (t) to create a boolean mask (in_length)
+	t = rel @ axis # compute dot product between the rel array and the unit vector
+	in_length = (t >= 0.0) & (t <= seg_len) # create boolean mask of values for points within the flat endcaps of the cylinder to trim away the extra caps that are included by the kdtree.query_ball_point() function
 
-	# Filter radial distance
-	perp = rel[in_length] - np.outer(t[in_length], axis)
-	radial_dist = np.linalg.norm(perp, axis=1)
+	# Compute the radial/perpendicular distance from each longitudinally valid point to the branch's centerline to filter down to only the points within the cylinder
+	perp = rel[in_length] - np.outer(t[in_length], axis) # decompose the filtered displacement vector to keep the vector strictly perpendicular from the centerline out to the point
+	radial_dist = np.linalg.norm(perp, axis=1) # compute the Euclidean length of each perpendicular vector to determine the exact radial distance from the cylinder's axis
+	
+	# calculate the 3D points inisde the finite cylinder (defined from p_start -> p_end) based on the radial threshold
+	seg_pts = candidates[in_length][radial_dist <= search_radius]
 
-	return candidates[in_length][radial_dist <= search_radius]
+	return seg_pts
 
 
-def fit_generalized_cylinder(
-	points: np.ndarray,
-	p_start: np.ndarray,
-	p_end: np.ndarray,
-	expected_r_base: float = None,
-	allometric_weight: float = 0.6,
-	taper_prior: float = 0.96
-):
+def fit_generalized_cylinder(points: np.ndarray,
+							p_start: np.ndarray,
+							p_end: np.ndarray,
+							expected_r_base: float = None,
+							allometric_weight: float = 0.6,
+							taper_prior: float = 0.95
+						):
+	"""Internal function
+		Fits a tapered generalized cylinder (frustum) along an MST segment using
+		distance-weighted non-linear least squares with allometric constraints
+		
+		Turns a line into a cylinder/frustum (i.e. branch)
+	
+	Input:
+		points: (np.ndarray) array of point cloud points
+		p_start: (np.ndarray) coordinates xyz of starting point on parent u (nodes[u])
+		p_end: (np.ndarray) coordinates xyz of ending point on child v (nodes[v])
+		expected_r_base: (float) 
+		allometric_weight: (float) 
+		taper_prior: (float) constant taper ratio (typically between 0.85 and 0.95), default = 0.95
+	Output:
+		base_endpoint: (np.ndarray) refined 3D base endpoint of the frustum
+		tip_endpoint: (np.ndarray) refined 3D tip endpoint of the frustum
+		base_radius_opt: (float) fitted radius of the base (start)
+		top_radius_opt: (loat) fitted radius of the top (end)
 	"""
-	Fits a tapered generalized cylinder (frustum) along an MST segment using
-	distance-weighted non-linear least squares with allometric constraints.
-	"""
+	
+	# compute the directional vector as a 3D displacement vector point from parent node (p_start) to child node (p_end)
 	seg_vec = p_end - p_start
-	length = np.linalg.norm(seg_vec)
-	axis_init = seg_vec / max(length, 1e-8)
+	
+	# compute the Euclidean length of branch segement from p_start to p_end
+	seg_len = np.linalg.norm(seg_vec)
+	
+	# calculate the initital unit direction vector of the frustum's centerline
+	axis_init = seg_vec / max(seg_len, 1e-8) # error catch: min possible = 1e-8 to avoid divide by zero
 
-	# Fallback if point cloud is too sparse/occluded around this twig
+	# Fallback if point cloud is too sparse/occluded with fewer than 8 points around any one twig to avoid costly optimization
 	if len(points) < 8:
-		r_b = expected_r_base if expected_r_base is not None else 0.005
-		r_t = r_b * taper_prior
-		return p_start, p_end, r_b, r_t
+		# a stable 3D tapered cyldiner needs about 6 points (with the start/end offsets, base, top radii)
+		# to avoid overfitting to noise with least-squares
+		if expected_r_base is not None:
+			base_radius = expected_r_base # set base radius to the da Vinci allometric prediction from the parent branch
+		else:
+			# with no parent radius, default to 0.005 m (5 mm) for a typical fine-twig radius
+			# TODO: expose as species specific value
+			base_radius =  0.005
+		
+		# apply constant taper ratio to have the cylinder naturally narrow towards the tip instead of staying completetly cylinderical
+		# TODO: revist if this behavior is as expected or if should expose
+		top_radius = base_radius * taper_prior
+		
+		# return original MST endpoints (p_start and p_end) since not enough points to refine/define, along with the centerline and top radius
+		return p_start, p_end, base_radius, top_radius
 
-	# Initial radial distance from MST edge
-	rel = points - p_start
-	t_proj = np.clip((rel @ axis_init) / length, 0.0, 1.0)
-	perp_dists = np.linalg.norm(rel - np.outer(rel @ axis_init, axis_init), axis=1)
+	# Initial radial distance from MST edge to set up the initial radius guess
+	rel = points - p_start # shift extracted segment points into the local coordinate relative to the p_start
+	t_proj = np.clip((rel @ axis_init) / seg_len, 0.0, 1.0) # compute the noramlized longitudinal coordinate clipped along [0,1] along the segment where 0 = p_start and 1 = p_end
+	perp_dists = np.linalg.norm(rel - np.outer(rel @ axis_init, axis_init), axis=1) # compute the point's initial radial distance from the unrefined centerlien (axis_init)
 
-	r_init = np.median(perp_dists)
+	# estimate the initial branch radius
+	initial_radius = np.median(perp_dists) # set inital guess to the median of the perpendicular distances (mean can lead to outliers)
 	if expected_r_base is not None:
-		r_init = np.clip(r_init, expected_r_base * 0.4, expected_r_base * 1.15)
+		# clamp inital guess between 40% and 115% of the da Vinci predicted radius
+		# lower bound of 40% prevents from assuming a small branch when it could just be occluded
+		# upper bound of 115% prevents from assuming a large branch when it is just folidage or noise, but also allows from branches to swell to have collars
+		initial_radius = np.clip(initial_radius, expected_r_base * 0.4, expected_r_base * 1.15)
 
-	# Distance weights (down-weight bark outliers & neighboring foliage)
-	residuals_init = np.abs(perp_dists - r_init)
-	sigma = max(np.median(residuals_init) * 1.4826, 0.003)
-	weights = np.exp(-0.5 * (residuals_init / sigma) ** 2)
+	# compute the Gaussian (Welsch) distance weight for each point to down-weight outliers (i.e. foliage)
+	residuals_init = np.abs(perp_dists - initial_radius) # calculate how much a point deviates from the inital surface guess (close points have a residual near 0)
+	sigma = max(np.median(residuals_init) * 1.4826, 0.003) # estimate the robust noise scale using the MAD (Median Absolute Deviation) by multiplying the median residual by 1.4826 to match the MAD to the normal Gaussian distribution without being distorted by extreme outliers, then clamp to 3mm to prevent from collapsing to zero to avoid division by zero errors
+	weights = np.exp(-0.5 * (residuals_init / sigma) ** 2) # apply the Guassian kernel
 
-	# Optimize [offset_x, offset_y, offset_z, r_base, r_top]
+	# initialize a guess vector for the non-linear least-squares optimizer by combining the 3D centerline translation offset with the base/top of the frustum radii
+	# Optimize [offset_x, offset_y, offset_z, base_radius, top_radius]
 	# Keeps endpoints anchored to MST topology while allowing small radial shifts
-	x0 = np.array([0.0, 0.0, 0.0, r_init, r_init * taper_prior])
+	x0 = np.array([0.0, 0.0, 0.0, initial_radius, initial_radius * taper_prior])
+	
+	# calculate the upper radius maximum cap
+	if expected_r_base is not None:
+		# for a known radius, cap the max at 120% of the da Vinci predicted radius from the parent branch to avoid outliers inflating branch sizes
+		# TODO: research realistic expectation, potentially expose
+		max_radius = expected_r_base * 1.2
+	else:
+		# for a root or a trunk, set a max as 120% around the observed points
+		max_radius = np.max(perp_dists) * 1.2
+	
+	# set lower bounds
+	# [0:3]: bound along the centerline by -5 cm to restrict xyz to within 5 cm of the original MST skeleton
+	# [3]  : lower bound of base radius of 1.5 mm to prevent radii from collapsing to zero or becoming negative
+	# [4]  : lower bound of top radius of 1.5 mm to prevent radii from collapsing to zero or becoming negative
+	lower = [-0.05, -0.05, -0.05, 0.0015, 0.0015]
+	
+	# set upper bounds
+	# [0:3]: bound along the centerline by +5 cm to restrict xyz to within 5 cm of the original MST skeleton to form a symmetric box around skeleton
+	# [3]  : upper bound of base radius to set to new max, but never less than 5 mm
+	# [4]  : upper bound of top radius to set to new max, but never less than 5 mm
+	upper = [0.05, 0.05, 0.05, max(max_radius, 0.005), max(max_radius, 0.005)]
 
 	def residuals(params):
+		# calculate how well the candidate frustum fits the LiDAR points within the regulairzation parameters (skeleton, natural taper, and da Vinci allometry)
+		# returns:
+		#	geom_res: (N) weighted radial surface errors for each point along the segment
+		#	anchor_res: (3) 3D skeleton anchoring penalty which keeps the shifted centerline near the original MST edge
+		#	taper_res: (1) scalar taper regualization penalty to keep the radius of the tip proportionally more narrow than the base
+		# input/residual parameters
 		offset = params[:3]
 		r_base, r_top = params[3], params[4]
 
-		shifted_rel = rel - offset
-		along = shifted_rel @ axis_init
-		u = np.clip(along / length, 0.0, 1.0)
+		shifted_rel = rel - offset # translate segment's centerline based on the offset
+		along = shifted_rel @ axis_init # compute each point's disgned distance along the axis
+		u = np.clip(along / seg_len, 0.0, 1.0) # noramalize to ensure not extrapolating beyond the radius base and top
 
-		radial_dist = np.linalg.norm(shifted_rel - np.outer(along, axis_init), axis=1)
-		r_interp = (1.0 - u) * r_base + u * r_top
+		radial_dist = np.linalg.norm(shifted_rel - np.outer(along, axis_init), axis=1) # calculate the perpendicular distance to the shifted centerline
+		r_interp = (1.0 - u) * r_base + u * r_top # linearly interpolate expected surface radius of the frustum to each point's normalized position
 
+		# computet the weighed signed radial residual for each point to minimize distance weighted function
 		geom_res = np.sqrt(weights) * (radial_dist - r_interp)
 
 		# Regularizers: anchor to MST skeleton, enforce taper, apply allometric prior
@@ -137,6 +383,7 @@ def fit_generalized_cylinder(
 		taper_res = np.array([1.5 * (r_top - taper_prior * r_base)])
 
 		if expected_r_base is not None:
+			# if expected radius of the base exists, apply a soft allometric prior penalty to pull the base of the radius towards the parent-predicted radius if the parent is available
 			allo_res = np.array([
 				allometric_weight * np.sqrt(len(points)) * (r_base - expected_r_base)
 			])
@@ -144,163 +391,107 @@ def fit_generalized_cylinder(
 
 		return np.concatenate([geom_res, anchor_res, taper_res])
 
-	max_r = expected_r_base * 1.2 if expected_r_base is not None else np.max(perp_dists) * 1.2
-	lower = [-0.05, -0.05, -0.05, 0.0015, 0.0015]
-	upper = [0.05, 0.05, 0.05, max(max_r, 0.005), max(max_r, 0.005)]
+	# fit a bounded non-linear least-sqaures optimization to fit a frustum parameter (x0) within lower and upper limits
+	# set inlier/outlier soft threshold to 1 cm (0.01 m)
+	res = scipy.optimize.least_squares(residuals, x0, bounds=(lower, upper), loss="soft_l1", f_scale=0.01)
 
-	res = least_squares(residuals, x0, bounds=(lower, upper), loss="soft_l1", f_scale=0.01)
+	# collect optimized frustum parameters from the solver after it is has converged
+	offset_opt = res.x[:3] # offset for XYZ
+	base_radius_opt = float(res.x[3]) # fitted base radius at the p_start
+	top_radius_opt = float(res.x[4]) # fitted top radius at p_end (which will be passed to child branches as their own expected_radii)
+	
+	# refined frustum points
+	base_endpoint = p_start + offset_opt # base endpoint of the frustum
+	tip_endpoint = p_end + offset_opt # tip endpoint 
 
-	offset_opt = res.x[:3]
-	r_base_opt = float(res.x[3])
-	r_top_opt = float(res.x[4])
+	return base_endpoint, tip_endpoint, base_radius_opt, top_radius_opt
 
-	return p_start + offset_opt, p_end + offset_opt, r_base_opt, r_top_opt
-
-
-def create_frustum_mesh(
-	p_start: np.ndarray,
-	p_end: np.ndarray,
-	r_base: float,
-	r_top: float,
-	resolution: int = 16,
-	color=(0.45, 0.28, 0.15)
-) -> o3d.geometry.TriangleMesh:
+def create_frustum_mesh(p_start: np.ndarray,
+						p_end: np.ndarray,
+						base_radius: float,
+						top_radius: float,
+						resolution: int = 16,
+					) -> o3d.geometry.TriangleMesh:
+	"""Internal function
+		Constructs a watertight tapered cylinder (frustum) mesh between p_start and p_end
+	
+	Input:
+		p_start: (np.ndarray) coordinates xyz of starting point on parent u (nodes[u])
+		p_end: (np.ndarray) coordinates xyz of ending point on child v (nodes[v])
+		base_radius: (float) fitted radius of the base (start)
+		top_radius: (float) fitted radius of the top (end)
+		resolution: (int) resolution of cylinder, calculated by evenly spaced steps
+	Output:
+		mesh: (TriangleMesh) watertight tapered cylinder mesh between a start and an end segment
 	"""
-	Constructs a watertight tapered cylinder (frustum) mesh between p_start and p_end.
-	"""
-	vec = p_end - p_start
-	length = np.linalg.norm(vec)
-	if length < 1e-6:
+	# compute the directional vector as a 3D displacement vector point from parent node (p_start) to child node (p_end)
+	seg_vec = p_end - p_start
+	
+	# compute the Euclidean length of branch segement from p_start to p_end
+	seg_len = np.linalg.norm(seg_vec)
+	
+	# error catch: if segment's length is too small, return empty triangle mesh
+	if seg_len < 1e-6:
 		return o3d.geometry.TriangleMesh()
 
 	# Build frustum along +Z from z=0 to z=length
-	angles = np.linspace(0, 2 * np.pi, resolution, endpoint=False)
-	cos_a, sin_a = np.cos(angles), np.sin(angles)
+	angles = np.linspace(0, 2 * np.pi, resolution, endpoint=False) # create evenly spaced angular steps around the circumference
+	cos_a, sin_a = np.cos(angles), np.sin(angles) # calculate the cosine and sine 3D coordinates of each angle up front
 
-	bottom_ring = np.column_stack([r_base * cos_a, r_base * sin_a, np.zeros(resolution)])
-	top_ring = np.column_stack([r_top * cos_a, r_top * sin_a, np.full(resolution, length)])
-	vertices = np.vstack([bottom_ring, top_ring])
+	# construct the 3D vertex coordinates for the frustum in the local coordinate system aligned along the +z axis (from z = 0 to z = seg_len)
+	bottom_ring = np.column_stack([base_radius * cos_a, base_radius * sin_a, np.zeros(resolution)]) # builds array of points around the base radius 
+	top_ring = np.column_stack([top_radius * cos_a, top_radius * sin_a, np.full(resolution, seg_len)]) # build array of points around the top radius
+	vertices = np.vstack([bottom_ring, top_ring]) # stack bottom/top rings into a single vertex
 
+	# stitch together the bottom and top rings into a closed cylinder side wall by splitting each quad face into two counter-clockwise (outward facing) triangles
 	triangles = []
-	for i in range(resolution):
-		nxt = (i + 1) % resolution
-		b0, b1 = i, nxt
-		t0, t1 = i + resolution, nxt + resolution
-		triangles.append([b0, b1, t1])
+	for i in range(resolution): 
+		nxt = (i + 1) % resolution # wraps the last index back into index 0 so there is no open vertical seam
+		b0, b1 = i, nxt # grab two adjacent vertex indices on the bottom ring
+		t0, t1 = i + resolution, nxt + resolution # grab two cooresponding adjacent vertex indies directly above at the top ring
+		
+		# split the quard along the diagon into two triangles
+		triangles.append([b0, b1, t1]) 
 		triangles.append([b0, t1, t0])
 
+	# create a mesh of Open3D triangle mesh
 	mesh = o3d.geometry.TriangleMesh(
 		o3d.utility.Vector3dVector(vertices),
 		o3d.utility.Vector3iVector(triangles)
 	)
 
-	# Rotate +Z to match segment direction
-	z_axis = np.array([0.0, 0.0, 1.0])
-	direction = vec / length
-	rot_axis = np.cross(z_axis, direction)
-	norm_rot = np.linalg.norm(rot_axis)
+	# Rotate +Z to match segment direction of the frustum with the branch's actual direction vector (direction)
+	z_axis = np.array([0.0, 0.0, 1.0]) # local up-axis along the top and bottom ring
+	direction = seg_vec / seg_len # target unit direction vector from start to end along segment
+	rot_axis = np.cross(z_axis, direction) # determien the rotational axis, by taking the cross product
+	norm_rot = np.linalg.norm(rot_axis) # normalize 
 
-	if norm_rot > 1e-6:
+	# rotate +z aligned Open3D frustum mesh onto the branch's 3D direction vector around the origin
+	if norm_rot > 1e-6: # for general 3D orientation
 		rot_axis /= norm_rot
 		angle = np.arccos(np.clip(np.dot(z_axis, direction), -1.0, 1.0))
 		R = o3d.geometry.get_rotation_matrix_from_axis_angle(rot_axis * angle)
 		mesh.rotate(R, center=(0, 0, 0))
-	elif np.dot(z_axis, direction) < 0:
+	elif np.dot(z_axis, direction) < 0: # if is exactly downward branch (where [0, 0, -1])
 		R = o3d.geometry.get_rotation_matrix_from_axis_angle(np.array([1.0, 0.0, 0.0]) * np.pi)
 		mesh.rotate(R, center=(0, 0, 0))
+	# else, exactly upward branch ([0, 0, 1]) where the frustum is already aligned so no rotation is needed
 
+	# translate the rotated frustum mesh back in the world origin to the actual starting poistion based on the p_start
 	mesh.translate(p_start)
+	
+	# calculate the surface normal vector for every vertex in the frustum mesh
 	mesh.compute_vertex_normals()
-	mesh.paint_uniform_color(color)
+
+	# TODO: paint branches?
+	# color=(0.45, 0.28, 0.15)
+	# mesh.paint_uniform_color(color)
+
 	return mesh
 
 
-def reconstruct_qsm_from_mst(
-	pcd: o3d.geometry.PointCloud,
-	mst_lineset: o3d.geometry.LineSet,
-	max_trunk_radius: float = 0.5,
-	da_vinci_exponent: float = 2.2,
-	allometric_weight: float = 0.6
-):
-	"""
-	Reconstructs a complete Quantitative Structure Model (QSM) from an Open3D
-	PointCloud and an MST LineSet.
-
-	Returns:
-	- cylinders: List of dicts with geometry & volume per segment.
-	- combined_mesh: Merged Open3D TriangleMesh of the reconstructed tree.
-	"""
-	pcd_points = np.asarray(pcd.points)
-	kdtree = cKDTree(pcd_points)
-
-	nodes, bfs_order, parent_map, children_map = build_directed_tree(mst_lineset)
-
-	# Precompute subtree path lengths for proportional Da Vinci splitting at forks
-	subtree_len = {i: 0.0 for i in range(len(nodes))}
-	for u in reversed(bfs_order):
-		for v in children_map[u]:
-			edge_l = np.linalg.norm(nodes[v] - nodes[u])
-			subtree_len[u] += edge_l + subtree_len[v]
-
-	node_top_radius = {}
-	cylinders = []
-	combined_mesh = o3d.geometry.TriangleMesh()
-
-	for u in bfs_order:
-		children = children_map[u]
-		if not children:
-			continue
-
-		# Determine expected radii for outgoing child edges using Da Vinci's Rule:
-		# r_parent^k = sum(r_child_i^k), weighted by child subtree length
-		if u in node_top_radius:
-			r_parent = node_top_radius[u]
-			child_weights = []
-			for v in children:
-				w = np.linalg.norm(nodes[v] - nodes[u]) + subtree_len[v]
-				child_weights.append(max(w, 1e-4))
-			total_w = sum(child_weights)
-			expected_radii = [
-				r_parent * ((w / total_w) ** (1.0 / da_vinci_exponent))
-				for w in child_weights
-			]
-		else:
-			# Root node: unconstrained initial trunk fit bounded by max_trunk_radius
-			expected_radii = [None] * len(children)
-
-		for v, exp_r in zip(children, expected_radii):
-			p_start = nodes[u]
-			p_end = nodes[v]
-			search_rad = (exp_r * 1.8) if exp_r is not None else max_trunk_radius
-
-			seg_pts = extract_segment_points(pcd_points, kdtree, p_start, p_end, search_rad)
-			p0_fit, p1_fit, r_base, r_top = fit_generalized_cylinder(
-				seg_pts,
-				p_start,
-				p_end,
-				expected_r_base=exp_r,
-				allometric_weight=allometric_weight
-			)
-
-			node_top_radius[v] = r_top
-
-			length = np.linalg.norm(p1_fit - p0_fit)
-			volume = (np.pi * length / 3.0) * (r_base**2 + r_base * r_top + r_top**2)
-
-			cylinders.append({
-				"parent_node": u,
-				"child_node": v,
-				"p_start": p0_fit,
-				"p_end": p1_fit,
-				"r_base": r_base,
-				"r_top": r_top,
-				"length": length,
-				"volume": volume
-				})
-		combined_mesh += create_frustum_mesh(p0_fit, p1_fit, r_base, r_top)
-	return cylinders, combined_mesh
 	
-########
+######## end of reconstruct_qsm_from_mst()
 
 
 def transport_frame(

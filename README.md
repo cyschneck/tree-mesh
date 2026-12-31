@@ -18,6 +18,9 @@
 - (mst.py - prune_mst) determine optimal subtree length (min_subtree_length=0.2)
 - (mst.py - smooth_mst) determine optimal merge length threhold (merge_length_threshold=0.55)
 - (mst.py - collapse_single_child_vertices) determine optimal max_angle_degree (max_angle_deg = 20.0)
+- (branch_cylinders.py - reconstruct_qsm_from_mst) expose max_trunk_radius (max_trunk_radius=0.85)
+- (branch_cylinders.py - reconstruct_qsm_from_mst) determine da_vinci_exponent for species specific (da_vinci_exponent=1.8)
+- (branch_cylinders.py - reconstruct_qsm_from_mst) determine optimal allometric_weight (allometric_weight=0.6)
 - Expose input parameters in gui.py
 - Add logic to adding in smallest branches
 - 1. Prevent from growing on trunk (TODO: identify trunk)
