@@ -27,10 +27,10 @@ class TreeMesh:
 		
 		# 6. Smooth MST
 		self.smoothed_mst_lines, self.new_root = tree_mesh.smooth_mst(self.pruned_mst_lines)
-		exit()
 		
 		# 7. Single Child Collapse
 		self.collapsed_mst_lines, self.new_root = tree_mesh.collapse_single_child_vertices(self.smoothed_mst_lines, self.new_root)
+		exit()
 		
 		# 8. Cylinders along MST
 		self.cylinders, self.qsm_mesh = tree_mesh.reconstruct_qsm_from_mst(

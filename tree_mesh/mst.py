@@ -240,24 +240,35 @@ def smooth_mst(pruned_lines, merge_length_threshold=0.55):
 
 def collapse_single_child_vertices(smoothed_lines, root_index,
 									max_angle_deg = 20.0):
-	# Iteratively collapses intermediate degree-2 vertices along straight or gently
-	#curving segments whose bend angle is below `max_angle_deg`
-	# Preserves root, leaf tips (degree 1), branch junctions (degree >= 3), and sharp turns.
+	"""Iteratively collapses intermediate degree-2 vertices along straight or gently curving segments whose bend angle is below `max_angle_deg`
+		Preserves root, leaf tips (degree 1), branch junctions (degree >= 3), and sharp turns
 	
-	print("Collapse Single Child vertices")
+	Input:
+		smoothed_mst_lines: (points, lines) Open3D LineSet representing the pruned MST
+		new_root: (int) new index for root of tree
+		max_angle_deg: (float) Max bending angle preserved
+	Output:
+		collapsed_mst_lines: (points, lines) Open3D LineSet representing the MST with collapsed single child vertices
+		new_root: (int) new index for root of tree
+	"""
+	
+	print("[Single Child Collapse] Collapse Single Child vertices")
 
 	# TODO: calculate max_angle degree
 	# max_angle_deg = 0 -> only collapse collinear points
-	# max_angle from 10 to 20 -> simplife gently curving trunk/branches but retians natural forks and sharp angles
+	# max_angle from 10 to 20 -> simplfy gently curving trunk/branches but retians natural forks and sharp angles
 	
+	# convert lineset to numpy array
 	verts = np.asarray(smoothed_lines.points).copy()
 	edges = np.asarray(smoothed_lines.lines).copy()
+	num_verts = len(verts)
+	
+	# convert degrees to radians, and assign cosine threshold for curve
+	cos_threshold = np.cos(np.deg2rad(max_angle_deg))
 
+	# error catch: if there are no edges, point cloud is a single point
 	if len(edges) == 0:
 		return line_set, root_index
-
-	num_verts = len(verts)
-	cos_threshold = np.cos(np.radians(max_angle_deg))
 
 	# Build adjacency sets for fast O(1) neighbor updates during collapsing
 	adj = [set() for _ in range(num_verts)]
@@ -308,25 +319,29 @@ def collapse_single_child_vertices(smoothed_lines, root_index,
 			if u < w:
 				new_edges.append([u, w])
 
+	# edge case capture: if there are no edges in updated MST, return empty linset with no root
 	if len(new_edges) == 0:
 		empty_ls = o3d.geometry.LineSet()
 		return empty_ls, None
 
 	new_edges = np.array(new_edges, dtype=np.int32)
 
-	# Compact vertex array to remove collapsed vertices and re-index cleanly
+	# compact vertex array to remove collapsed vertices and re-index cleanly
 	used_verts, inverse_indices = np.unique(new_edges, return_inverse=True)
 	compact_verts = verts[used_verts]
 	compact_edges = inverse_indices.reshape(new_edges.shape)
 
+	# update position of root index
 	if root_index is not None and root_index in used_verts:
 		new_root = int(np.where(used_verts == root_index)[0][0])
 	else:
 		new_root = None
 
-	# Build the simplified Open3D LineSet
-	collapsed_line_set = o3d.geometry.LineSet()
-	collapsed_line_set.points = o3d.utility.Vector3dVector(compact_verts)
-	collapsed_line_set.lines = o3d.utility.Vector2iVector(compact_edges)
+	# Convert simplifed MST to Open3D LineSet
+	collapsed_mst_lines = o3d.geometry.LineSet()
+	collapsed_mst_lines.points = o3d.utility.Vector3dVector(compact_verts)
+	collapsed_mst_lines.lines = o3d.utility.Vector2iVector(compact_edges)
 
-	return collapsed_line_set, new_root
+	print(f"[Single Child Collapse] Tree LineSet (points, lines) = {len(collapsed_mst_lines.points)}, {len(collapsed_mst_lines.lines)}")
+
+	return collapsed_mst_lines, new_root
