@@ -14,20 +14,20 @@ class TreeMesh:
 		# 2. mean-shift: determine the center points of the point cloud via mean
 		self.pcd_mean_shifted = tree_mesh.mean_shift_medial_axis(points=self.pcd)
 
-		# 3. 3d delaunay triangulation without downsampling, using mean shifted points
+		# 3. 3D Delaunay triangulation using mean shifted points
 		self.delaunay_triangle_mesh = tree_mesh.delaunay_triangle_mesh(self.pcd_mean_shifted)
-		exit()
 		
 		# 4. Compute raw Minimum Spanning Tree from lowest vertex
-		self.mst_lines, self.mst_csr = tree_mesh.compute_raw_mst(self.del_mesh_triangle)
+		self.mst_lines, self.mst_tree = tree_mesh.raw_mst(self.delaunay_triangle_mesh)
 		
-		# 5. Prune Raw MST
-		self.pruned_mst_lines = tree_mesh.prune_mst(self.del_mesh_triangle,
+		# 5. Prune Raw Minimum Spanning Tree
+		self.pruned_mst_lines = tree_mesh.prune_mst(self.delaunay_triangle_mesh,
 													self.mst_lines,
-													self.mst_csr)
+													self.mst_tree)
 		
 		# 6. Smooth MST
 		self.smoothed_mst_lines, self.new_root = tree_mesh.smooth_mst(self.pruned_mst_lines)
+		exit()
 		
 		# 7. Single Child Collapse
 		self.collapsed_mst_lines, self.new_root = tree_mesh.collapse_single_child_vertices(self.smoothed_mst_lines, self.new_root)

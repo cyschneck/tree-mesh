@@ -14,6 +14,10 @@
 1. Reintroduce smaller branches into the welded QSM mesh
 
 ### TODO
+- Account for input tree data (height, type, etc...) for calculations
+- (mst.py - prune_mst) determine optimal subtree length (min_subtree_length=0.2)
+- (mst.py - smooth_mst) determine optimal merge length threhold (merge_length_threshold=0.55)
+- Expose input parameters in gui.py
 - Add logic to adding in smallest branches
 - 1. Prevent from growing on trunk (TODO: identify trunk)
 - 2. Grow branches based on tree morphology (alternate vs symmetrical branching)

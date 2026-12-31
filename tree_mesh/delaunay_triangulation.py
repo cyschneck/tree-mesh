@@ -17,6 +17,8 @@ def delaunay_triangle_mesh(pcd, tolerance_decimals=8):
 	"""
 	print(f"[Delaunay Triangulation] Calculating 3D Delaunay Triangulation")
 	print(f"[Delaunay Triangulation] Computing triangulation on {len(np.asarray(pcd.points))} points")
+	
+	# convert point cloud data into numpy array
 	pcd_points = np.asarray(pcd.points)
 	points = np.copy(pcd_points)
 

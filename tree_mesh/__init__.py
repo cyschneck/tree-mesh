@@ -12,7 +12,7 @@ from .mean_shift import mean_shift_medial_axis
 from .delaunay_triangulation import delaunay_triangle_mesh
 
 # Compute tree from triangles
-from .mst import compute_raw_mst
+from .mst import raw_mst
 from .mst import prune_mst
 from .mst import smooth_mst
 from .mst import collapse_single_child_vertices

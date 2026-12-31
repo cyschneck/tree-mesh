@@ -3,15 +3,24 @@ import open3d as o3d
 from scipy.sparse import csr_matrix
 from scipy.sparse import csgraph
 
-# Construct skeleton which traces every branch tip back to the trunk's base
+'''
+	Construct minimumn spanning tree skeleton which traces every branch tip back to the trunk's base
+'''
 
-def compute_raw_mst(delaunay_triangles: o3d.geometry.TriangleMesh):
-	print("Compute raw minimum spanning tree")
-	# extraact tree from 3D delaunay triangulation mesh starting at lowest z-coordinate vertex
-	# weights based on Eculidean edge weights
-	# Algorithm builds from the lowest root vertext to built shortest path tree
+def raw_mst(delaunay_triangles: o3d.geometry.TriangleMesh):
+	"""Compute Raw/Starting Minimumn Spanning Tree from triangle mesh
+		Extract tree from 3D delaunay triangulation mesh starting at lowest z-coordinate vertex weights based on Euclidean edge weights
+		Algorithm builds from the lowest root vertext to built shortest path tree
 
-	# convert triangle mesh to numpy
+	Input:
+		TriangleMesh: (vertices, triangles) Open3D array of 3D coordinates of mean-shifted point cloud
+	Output:
+		mst_lines: (points, lines) Open3D LineSet representing the MST
+		mst_tree: (N, N) Compressed sparse row containing only edges belonging to MST with weights
+	"""
+	print(f"[Raw MST] Compute Raw Minimum Spanning Tree")
+
+	# convert triangle mesh to numpy array
 	vertices = np.asarray(delaunay_triangles.vertices)
 	triangles = np.asarray(delaunay_triangles.triangles)
 
@@ -39,24 +48,36 @@ def compute_raw_mst(delaunay_triangles: o3d.geometry.TriangleMesh):
 	)
 
 	# compute MST
-	mst_csr = csgraph.minimum_spanning_tree(graph)
-	mst_coo = mst_csr.tocoo()
+	mst_tree = csgraph.minimum_spanning_tree(graph)
+	mst_coo = mst_tree.tocoo()
 	tree_edges = np.column_stack((mst_coo.row, mst_coo.col))
-	
+	print(f"[Raw MST] MST Tree nodes (vertices) = {mst_tree.shape[0]}")
+
 	# convert tree edges to lines (to view)
 	mst_lines = o3d.geometry.LineSet()
 	mst_lines.points = o3d.utility.Vector3dVector(vertices)
 	mst_lines.lines = o3d.utility.Vector2iVector(tree_edges)
+	print(f"[Raw MST] Tree LineSet (points, lines) = {len(mst_lines.points)}, {len(mst_lines.lines)}")
 
-	return mst_lines, mst_csr
+	return mst_lines, mst_tree
 
 def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 				min_subtree_length = 0.2,
 				iterations = 3):
-	# iteratively prune subtrees to remove noisy leaf clusters and preserve main trunk and primary branches (AdTree)
-	print("Prune MST")
+	"""Iteratively prune subtrees to remove noisy leaf clusters and preserve main trunk and primary branches (AdTree)
 
-	# TODO: determine opimtal subtree length
+	Input:
+		delaunay_triangles: (vertices, triangles) open3d array of 3D coordinates of mean-shifted point cloud
+		mst_lines: (points, lines) Open3D LineSet representing the MST
+		mst_csr: (N, N) Compressed sparse row containing only edges belonging to MST with weights
+		min_subtree_length: 
+		iterations: 
+	Output:
+		pruned_lines: (points, lines) Open3D LineSet representing the pruned MST
+	"""
+	print(f"[Prune MST] Prune raw minimum spanning tree")
+
+	# TODO: determine optimal subtree length
 
 	# convert triangle mesh to numpy
 	vertices = np.asarray(delaunay_triangles.vertices)
@@ -65,7 +86,7 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 	
 	# find lowest root vertex index
 	root_index = int(np.argmin(vertices[:, 2]))
-	print(f"Lowest root vertex index: {root_index} at Z = {vertices[root_index, 2]}")
+	print(f"[Prune MST] Lowest root vertex index: {root_index} at Z = {vertices[root_index, 2]:02f}")
 
 	# orient MST from the lowest root vertex for breadth-first search
 	bfs_order, predecessors = csgraph.breadth_first_order(
@@ -86,7 +107,7 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 	active = np.zeros(num_vertices, dtype=bool)
 	active[bfs_order] = True
 
-	# iterative Subtree Importance Pruning
+	# Iterative prune subtrees based on importance
 	for step in range(iterations):
 		vertex_importance = np.zeros(num_vertices, dtype=np.float64)
 
@@ -103,11 +124,13 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 		to_prune = active & (np.arange(num_vertices) != root_index) & (vertex_importance < min_subtree_length)
 
 		if not np.any(to_prune):
-			print(f"Converged early at iteration {step + 1}.")
+			# if all of the vertices that remain are above threshold
+			print(f"[Prune MST] Converged early at iteration {step + 1}.")
 			break
 
 		active[to_prune] = False
-		print(f"Iteration {step + 1}: Pruned {np.sum(to_prune):,} vertices | Remaining: {np.sum(active):,}")
+		print(f"[Prune MST] Iteration {step + 1}: Pruned {np.sum(to_prune):,} vertices")
+		# print(f"[Prune MST] Remaining: {np.sum(active):,}")
 
 	# extract surviving directed edges (parent -> child) and final importance scores
 	surviving_children = np.where(active & (np.arange(num_vertices) != root_index))[0]
@@ -116,23 +139,34 @@ def prune_mst(delaunay_triangles, mst_lines, mst_csr,
 
 	edge_scores = parent_edge_len[surviving_children] + vertex_importance[surviving_children]
 
-	# Open3D LineSet for visualization
+	# convert to Open3D LineSet for visualization
 	pruned_lines = o3d.geometry.LineSet()
 	pruned_lines.points = o3d.utility.Vector3dVector(vertices)
 	pruned_lines.lines = o3d.utility.Vector2iVector(pruned_edges)
 
-	print(f"Pruned MST starting: {len(mst_lines.lines)} vs. ending: {len(pruned_lines.lines)}")
+	print(f"[Prune MST] Final vertices in pruned MST {len(pruned_lines.lines)} vs. starting {len(mst_lines.lines)} ")
 
 	return pruned_lines
 
 def smooth_mst(pruned_lines, merge_length_threshold=0.55):
-	# iteratively merge adjacent vertices where the Euclidean distance falls below a certain threshold to smooth lines
+	"""Iteratively merge adjacent vertices where the Euclidean distance falls below a certain threshold to smooth lines
+
+	Input:
+		pruned_lines: (points, lines) Open3D LineSet representing the pruned MST
+		merge_length_threshold: 
+	Output:
+		smoothed_mst_lines: (points, lines) Open3D LineSet representing the pruned MST
+		new_root: (int) new index for root of tree
+	"""
 	# TODO: determine optimal merge length threhold
 	
-	print("Iteratively smooth and remove noise from pruned MST")
+	print("[Smooth MST] Iteratively smooth and remove noise from pruned MST")
 
+	# convert LineSet to numpy array
 	vertices = np.asarray(pruned_lines.points).copy()
 	current_edges = np.asarray(pruned_lines.lines).copy()
+	
+	# determine the root index of raw MST tree
 	root_index = int(np.argmin(vertices[:, 2]))
 	pinned_root = root_index
 
@@ -142,7 +176,7 @@ def smooth_mst(pruned_lines, merge_length_threshold=0.55):
 		p2 = vertices[current_edges[:, 1]]
 		lengths = np.linalg.norm(p2 - p1, axis=1)
 
-		# stop when line segment hits threshold
+		# stop when line segment hits threshold, break out of while loop
 		if np.all(lengths >= merge_length_threshold):
 			break
 
@@ -190,18 +224,22 @@ def smooth_mst(pruned_lines, merge_length_threshold=0.55):
 		else:
 			new_root = None
 	else:
+		# update vertices, edges, and root
 		compact_verts = vertices
 		compact_edges = current_edges
 		new_root = pinned_root
 
-	# Build the smoothed Open3D LineSet
+	# Convert smoothed MST to Open3D LineSet
 	smoothed_mst_lines = o3d.geometry.LineSet()
 	smoothed_mst_lines.points = o3d.utility.Vector3dVector(compact_verts)
 	smoothed_mst_lines.lines = o3d.utility.Vector2iVector(compact_edges)
+	
+	print(f"[Smooth MST] Tree LineSet (points, lines) = {len(smoothed_mst_lines.points)}, {len(smoothed_mst_lines.lines)}")
 
 	return smoothed_mst_lines, new_root
 
-def collapse_single_child_vertices(smoothed_lines, root_index, max_angle_deg = 20.0):
+def collapse_single_child_vertices(smoothed_lines, root_index,
+									max_angle_deg = 20.0):
 	# Iteratively collapses intermediate degree-2 vertices along straight or gently
 	#curving segments whose bend angle is below `max_angle_deg`
 	# Preserves root, leaf tips (degree 1), branch junctions (degree >= 3), and sharp turns.
@@ -210,7 +248,7 @@ def collapse_single_child_vertices(smoothed_lines, root_index, max_angle_deg = 2
 
 	# TODO: calculate max_angle degree
 	# max_angle_deg = 0 -> only collapse collinear points
-	# max_angle from 10 to 20 -> simplife gently cruving trunk/branches but retians natural forks and sharp angles
+	# max_angle from 10 to 20 -> simplife gently curving trunk/branches but retians natural forks and sharp angles
 	
 	verts = np.asarray(smoothed_lines.points).copy()
 	edges = np.asarray(smoothed_lines.lines).copy()
