@@ -2,6 +2,8 @@
 
 (WIP)
 
+Generate tree meshs from point cloud data with species specific parameters
+
 1. Load Raw Point Cloud Data
 1. Mean Shift
 1. 3D Delaunay Triangulation
@@ -9,12 +11,14 @@
 1. Prune Raw MST
 1. Smooth MST
 1. Simplify MST via Single Child Collapse and merging
-1. Cylinders along MST
-1. Weld together into a single QSM mesh
+1. Construct cylinders along MST
+1. Weld together cylinders into a single QSM mesh
 1. Reintroduce smaller branches into the welded QSM mesh
 
 ### TODO
+- Seperate point cloud fields for trunk, main branches, and smallest branches
 - Account for input tree data (height, type, etc...) for calculations
+- Class/config/etc file to input species specific values (i.e. alternate/symmetrical branching)
 - (mst.py - prune_mst) determine optimal subtree length (min_subtree_length=0.2)
 - (mst.py - smooth_mst) determine optimal merge length threhold (merge_length_threshold=0.55)
 - (mst.py - collapse_single_child_vertices) determine optimal max_angle_degree (max_angle_deg = 20.0)
@@ -26,8 +30,9 @@
 - 1. Prevent from growing on trunk (TODO: identify trunk)
 - 2. Grow branches based on tree morphology (alternate vs symmetrical branching)
 - Implement fix to ensure QSM is a closed mesh for exporting
-- Export mesh to blender for coloring
-- Class/config/etc file to input species specific values (i.e. alternate/symmetrical branching)
+- Export workflow for mesh to blender for coloring
+- Research Cylinder vs. frustum advantages (keep both has options)
+- Clean up remaining TODOs
 
 Based on workflow from:
 
